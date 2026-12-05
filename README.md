@@ -11,19 +11,35 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 
 <p>
   <a href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe"><img src="https://img.shields.io/badge/Download-WinFlow--Setup.exe-4F7CFF?style=for-the-badge&logo=windows" alt="Download WinFlow-Setup.exe" /></a>
+  <a href="https://piyushmaurya6.github.io/winflow/"><img src="https://img.shields.io/badge/Website-Live%20Showcase-22C584?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Website" /></a>
   <a href="https://github.com/piyushmaurya6/winflow/releases/latest"><img src="https://img.shields.io/github/v/release/piyushmaurya6/winflow?style=for-the-badge&label=Version&color=22C584" alt="Latest Release" /></a>
   <a href="https://github.com/piyushmaurya6/winflow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/piyushmaurya6/winflow/ci.yml?branch=main&style=for-the-badge&label=Windows%20CI" alt="Windows CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Piyush%20Maurya%20(MIT)-F59E0B?style=for-the-badge" alt="License" /></a>
 </p>
 
 <p>
-  <a href="#-download--install"><b>Download & Install</b></a> •
+  <a href="https://piyushmaurya6.github.io/winflow/"><b>Live Showcase Site</b></a> •
+  <a href="#-launch-video"><b>Launch Video</b></a> •
+  <a href="#-download--install"><b>Download &amp; Install</b></a> •
   <a href="#-features"><b>Features</b></a> •
   <a href="#-screenshots"><b>Screenshots</b></a> •
   <a href="#-shortcuts"><b>Shortcuts</b></a> •
   <a href="#-supported-providers"><b>Providers</b></a>
 </p>
 
+</div>
+
+---
+
+## 🎬 Launch Video
+
+<div align="center">
+  <a href="https://piyushmaurya6.github.io/winflow/#film">
+    <img src="docs/media/winflow-demo.gif" alt="WinFlow Launch Film Preview" width="92%" />
+  </a>
+  <p>
+    <sub><b>Full Launch Film (1080p with Studio Audio):</b> <a href="https://piyushmaurya6.github.io/winflow/#film">Watch on Live Website</a> • <a href="https://github.com/piyushmaurya6/winflow/releases/latest/download/winflow-launch.mp4">Download MP4 (`winflow-launch.mp4`)</a></sub>
+  </p>
 </div>
 
 ---

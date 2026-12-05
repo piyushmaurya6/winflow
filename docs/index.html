@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WinFlow — Fast AI Voice Dictation for Windows 10 &amp; 11</title>
+  <meta name="description" content="Press Alt+X in any Windows app to speak and paste clean Hinglish, English, or Hindi text in ~0.8s with 8 cloud providers or 100% offline faster-whisper." />
+  <link rel="icon" href="images/hero-banner.png" />
+  <style>
+    :root {
+      --bg: #090C14;
+      --surface: #101522;
+      --elevated: #161D2F;
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-1: #F4F7FF;
+      --text-2: #9AA6BF;
+      --text-3: #64728E;
+      --accent: #4F7CFF;
+      --accent-hover: #3B68EC;
+      --accent-soft: rgba(79, 124, 255, 0.15);
+      --accent-glow: rgba(79, 124, 255, 0.34);
+      --green: #22C584;
+      --green-soft: rgba(34, 197, 132, 0.14);
+      --amber: #F59E0B;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text-1);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 20% 5%, rgba(79, 124, 255, 0.18), transparent 44%),
+        radial-gradient(circle at 82% 28%, rgba(34, 197, 132, 0.11), transparent 40%);
+      z-index: 0;
+    }
+
+    .container {
+      width: min(1160px, 92vw);
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    header.nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(9, 12, 20, 0.80);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-1);
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14px;
+    }
+
+    .nav-links a {
+      color: var(--text-2);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 150ms ease;
+    }
+
+    .nav-links a:hover { color: var(--text-1); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 120ms ease, background 150ms ease, border-color 150ms ease;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      height: 44px;
+      padding: 0 22px;
+      background: var(--accent);
+      color: #FFFFFF;
+      box-shadow: 0 6px 24px var(--accent-glow);
+      font-size: 14.5px;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-ghost {
+      height: 44px;
+      padding: 0 20px;
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--text-1);
+      border-color: var(--border-strong);
+      font-size: 14.5px;
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .hero {
+      padding: 68px 0 44px;
+      text-align: center;
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(79, 124, 255, 0.35);
+      color: #A9C1FF;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: clamp(34px, 5vw, 56px);
+      font-weight: 800;
+      line-height: 1.07;
+      letter-spacing: -0.035em;
+      max-width: 840px;
+      margin: 0 auto 18px;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .lead {
+      font-size: clamp(16px, 2vw, 19px);
+      color: var(--text-2);
+      max-width: 670px;
+      margin: 0 auto 28px;
+    }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-1);
+      font-size: 0.9em;
+      font-weight: 600;
+      box-shadow: 0 2px 0 rgba(0,0,0,0.45);
+    }
+
+    .hero-ctas {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 42px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      text-align: left;
+      margin-bottom: 32px;
+    }
+
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      opacity: 0;
+      transform: translateY(14px);
+      animation: cardEnter 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation-delay: calc(var(--i, 0) * 75ms + 80ms);
+    }
+
+    @keyframes cardEnter {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .metric-card .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--accent);
+      margin-bottom: 5px;
+    }
+
+    .metric-card .title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .metric-card .desc {
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.45;
+    }
+
+    .hero-banner-wrap {
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: #06080E;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    }
+
+    .hero-banner-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    section { padding: 54px 0; }
+
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .sec-head h2 {
+      font-size: clamp(24px, 3vw, 33px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+
+    .sec-head p {
+      color: var(--text-2);
+      font-size: 15px;
+      margin-top: 4px;
+    }
+
+    .video-shell {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: #05070B;
+      box-shadow: 0 24px 72px rgba(0, 0, 0, 0.6);
+    }
+
+    .video-shell video {
+      width: 100%;
+      display: block;
+      aspect-ratio: 16 / 9;
+      background: #05070B;
+    }
+
+    .tab-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .tab-pill {
+      height: 38px;
+      padding: 0 15px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+
+    .tab-pill:hover {
+      border-color: var(--border-strong);
+      color: var(--text-1);
+    }
+
+    .tab-pill.active {
+      background: rgba(79, 124, 255, 0.16);
+      border-color: rgba(79, 124, 255, 0.55);
+      color: #FFFFFF;
+    }
+
+    .preview-frame {
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: #06080E;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    }
+
+    .preview-frame img {
+      display: block;
+      width: 100%;
+      max-height: 620px;
+      object-fit: contain;
+      background: #070A11;
+    }
+
+    .preview-caption {
+      padding: 14px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+      color: var(--text-2);
+    }
+
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .shortcut-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .shortcut-card .keys {
+      font-size: 15px;
+    }
+
+    .shortcut-card h3 { font-size: 16px; font-weight: 700; }
+    .shortcut-card p { font-size: 13.5px; color: var(--text-2); }
+
+    .providers-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .provider-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 150ms ease, transform 150ms ease;
+    }
+
+    .provider-card:hover {
+      border-color: rgba(79, 124, 255, 0.45);
+      transform: translateY(-2px);
+    }
+
+    .provider-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .provider-badge {
+      padding: 2px 9px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: #A9C1FF;
+    }
+
+    .provider-badge.offline {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .provider-card h3 { font-size: 16px; font-weight: 700; }
+    .provider-card p { font-size: 13px; color: var(--text-2); }
+
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .dl-box {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dl-box h3 { font-size: 19px; font-weight: 700; }
+    .dl-box p { font-size: 14px; color: var(--text-2); flex: 1; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      color: var(--text-3);
+      font-size: 13px;
+    }
+
+    footer a {
+      color: var(--text-2);
+      text-decoration: none;
+    }
+
+    footer a:hover { color: var(--text-1); }
+
+    @media (max-width: 920px) {
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .shortcut-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .providers-grid { grid-template-columns: 1fr; }
+      .dl-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    @media (max-width: 560px) {
+      .metrics-grid { grid-template-columns: 1fr; }
+      .shortcut-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .metric-card { opacity: 1; transform: none; animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <div class="brand-mark">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" x2="12" y1="19" y2="22" />
+          </svg>
+        </div>
+        <span>WinFlow</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#film">Launch Film</a>
+        <a href="#interface">Interface</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="#providers">Providers</a>
+        <a href="https://github.com/piyushmaurya6/winflow">GitHub</a>
+      </nav>
+      <a class="btn btn-primary" style="height:36px;padding:0 15px;font-size:13px;" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe">
+        Download v1.4.1
+      </a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-pill">v1.4.1 · Windows 10 &amp; 11 (x64) · MIT Licensed by Piyush Maurya</div>
+      <h1>Voice dictation that pastes clean text in <span>~0.8s</span>.</h1>
+      <p class="lead">
+        Press <span class="kbd mono">Alt + X</span> in any Windows app to speak naturally in English, Hindi, or Hinglish and paste cleaned prose at your cursor — leaving <span class="kbd mono">Win + H</span> completely untouched.
+      </p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe">
+          Download WinFlow-Setup.exe
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Portable-x64.zip">
+          Portable ZIP (x64)
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/winflow">
+          Star on GitHub
+        </a>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card" style="--i:0;">
+          <div class="kicker">Speed</div>
+          <div class="title">~0.8s Paste Latency</div>
+          <div class="desc">Zero-focus-steal floating status pill captures audio and types straight to your active cursor.</div>
+        </div>
+        <div class="metric-card" style="--i:1;">
+          <div class="kicker">Bilingual</div>
+          <div class="title">Hinglish · Hindi · English</div>
+          <div class="desc">Speak Hindi in Hinglish mode to output crisp Romanized English text alongside native languages.</div>
+        </div>
+        <div class="metric-card" style="--i:2;">
+          <div class="kicker">AI Engines</div>
+          <div class="title">8 Cloud + 100% Offline</div>
+          <div class="desc">Use Groq, Gemini, GPT, Claude, Grok, NVIDIA, Kimi, Custom API — or local <code class="mono">faster-whisper</code>.</div>
+        </div>
+        <div class="metric-card" style="--i:3;">
+          <div class="kicker">Self-Updating</div>
+          <div class="title">SHA-256 GitHub Updater</div>
+          <div class="desc">Automatically checks GitHub Releases, verifies hashes, and updates cleanly in one click.</div>
+        </div>
+      </div>
+
+      <div class="hero-banner-wrap">
+        <img src="images/hero-banner.png" alt="WinFlow AI Voice Dictation Hero Banner" />
+      </div>
+    </section>
+
+    <section id="film">
+      <div class="sec-head">
+        <div>
+          <h2>Launch Film &amp; Workflow Showcase</h2>
+          <p>Watch the animated product walkthrough highlighting the floating pill, multi-provider engine, and cleanup pipeline.</p>
+        </div>
+        <a class="btn btn-ghost" style="height:36px;padding:0 14px;font-size:13px;" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/winflow-launch.mp4">Download 1080p MP4</a>
+      </div>
+      <div class="video-shell">
+        <video controls playsinline preload="metadata" poster="images/hero-banner.png">
+          <source src="media/winflow-launch.mp4" type="video/mp4" />
+        </video>
+      </div>
+    </section>
+
+    <section id="interface">
+      <div class="sec-head">
+        <div>
+          <h2>Clean Windows 11 Interface &amp; Floating Pill</h2>
+          <p>Click any view below to inspect the live app screenshots, floating status pill, and installer.</p>
+        </div>
+      </div>
+
+      <div id="wf-tabs" class="tab-row"></div>
+
+      <div class="preview-frame">
+        <img id="wf-preview-img" src="images/floating-pills-showcase.png" alt="WinFlow Floating Status Pill Showcase" />
+        <div class="preview-caption">
+          <strong id="wf-preview-title" style="color:var(--text-1);">Floating Status Pill (Zero Focus Steal)</strong>
+          <span id="wf-preview-desc">Live waveform pill hovers quietly above your taskbar while recording, transcribing, and cleaning text.</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="shortcuts">
+      <div class="sec-head">
+        <div>
+          <h2>Built Around Muscle Memory</h2>
+          <p>Tap for hands-free paragraphs, hold for quick push-to-talk replies — zero conflicts with native Windows shortcuts.</p>
+        </div>
+      </div>
+
+      <div class="shortcut-grid">
+        <div class="shortcut-card">
+          <div class="keys"><span class="kbd mono">Tap Alt + X</span></div>
+          <h3>Hands-Free Toggle</h3>
+          <p>Tap once to begin recording across any editor or chat box; tap again to transcribe and paste cleanly.</p>
+        </div>
+        <div class="shortcut-card">
+          <div class="keys"><span class="kbd mono">Hold Alt + X</span></div>
+          <h3>Push-to-Talk</h3>
+          <p>Hold while speaking a quick reply or command — releases immediately into clean pasted text.</p>
+        </div>
+        <div class="shortcut-card">
+          <div class="keys"><span class="kbd mono">Esc</span></div>
+          <h3>Instant Cancel</h3>
+          <p>Discard an active recording cleanly in milliseconds without touching your clipboard.</p>
+        </div>
+        <div class="shortcut-card">
+          <div class="keys"><span class="kbd mono">Win + H</span></div>
+          <h3>Native Untouched</h3>
+          <p>WinFlow runs happily alongside Windows' built-in voice typing without overriding OS keys.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="providers">
+      <div class="sec-head">
+        <div>
+          <h2>8 Cloud Providers + 100% Offline Mode</h2>
+          <p>Pick ultra-low-latency cloud inference or keep everything local with zero API keys.</p>
+        </div>
+      </div>
+
+      <div class="providers-grid">
+        <div class="provider-card">
+          <div class="provider-top">
+            <h3>Offline (Local)</h3>
+            <span class="provider-badge offline">NO KEY NEEDED</span>
+          </div>
+          <p>Built-in <code class="mono">faster-whisper</code> (<code class="mono">Tiny</code> / <code class="mono">Base</code> / <code class="mono">Small</code>) runs privately right on your Windows PC.</p>
+        </div>
+        <a class="provider-card" href="https://console.groq.com/keys" target="_blank" rel="noopener">
+          <div class="provider-top"><h3>Groq</h3><span class="provider-badge">CLOUD · FASTEST</span></div>
+          <p>Sub-second Whisper + LLM cleanup pipeline via <code class="mono">console.groq.com/keys</code>.</p>
+        </a>
+        <a class="provider-card" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">
+          <div class="provider-top"><h3>Google Gemini</h3><span class="provider-badge">CLOUD</span></div>
+          <p>Direct Gemini transcription &amp; Hinglish cleanup via <code class="mono">aistudio.google.com/apikey</code>.</p>
+        </a>
+        <a class="provider-card" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">
+          <div class="provider-top"><h3>OpenAI GPT</h3><span class="provider-badge">CLOUD</span></div>
+          <p>Whisper &amp; GPT cleanup models via <code class="mono">platform.openai.com/api-keys</code>.</p>
+        </a>
+        <a class="provider-card" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">
+          <div class="provider-top"><h3>Anthropic Claude</h3><span class="provider-badge">CLOUD</span></div>
+          <p>Intelligent disfluency removal &amp; tone formatting via <code class="mono">console.anthropic.com</code>.</p>
+        </a>
+        <a class="provider-card" href="https://console.x.ai/" target="_blank" rel="noopener">
+          <div class="provider-top"><h3>xAI Grok</h3><span class="provider-badge">CLOUD</span></div>
+          <p>Low-latency Grok model integration via <code class="mono">console.x.ai</code>.</p>
+        </a>
+        <a class="provider-card" href="https://build.nvidia.com/explore/discover" target="_blank" rel="noopener">
+          <div class="provider-top"><h3>NVIDIA NIM</h3><span class="provider-badge">CLOUD</span></div>
+          <p>Connect NVIDIA NIM cloud endpoints via <code class="mono">build.nvidia.com</code>.</p>
+        </a>
+        <a class="provider-card" href="https://platform.moonshot.ai/console/api-keys" target="_blank" rel="noopener">
+          <div class="provider-top"><h3>Kimi (Moonshot)</h3><span class="provider-badge">CLOUD</span></div>
+          <p>Moonshot AI API support via <code class="mono">platform.moonshot.ai</code>.</p>
+        </a>
+        <div class="provider-card">
+          <div class="provider-top"><h3>Custom OpenAI Endpoint</h3><span class="provider-badge">LOCAL / PROXY</span></div>
+          <p>Wire OpenRouter, DeepSeek, Together, Ollama, or any custom base URL effortlessly.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="sec-head">
+        <div>
+          <h2>Download WinFlow v1.4.1</h2>
+          <p>Standalone 64-bit Windows installer &amp; portable archive — zero Python or manual setup required.</p>
+        </div>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-box">
+          <span class="mono" style="font-size:12px;color:var(--accent);font-weight:700;">RECOMMENDED</span>
+          <h3>Standalone Windows Installer</h3>
+          <p>Click <strong>Accept &amp; Install</strong> for one-step installation of <code class="mono">WinFlow.exe</code>, Start Menu/Desktop shortcuts, and Windows Installed Apps uninstaller.</p>
+          <a class="btn btn-primary" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe">Download WinFlow-Setup.exe</a>
+        </div>
+        <div class="dl-box">
+          <span class="mono" style="font-size:12px;color:var(--green);font-weight:700;">PORTABLE</span>
+          <h3>Portable x64 Archive</h3>
+          <p>Self-contained 64-bit <code class="mono">WinFlow.exe</code> bundle ready to unzip and launch anywhere without modifying system folders.</p>
+          <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Portable-x64.zip">Download WinFlow-Portable-x64.zip</a>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>WinFlow v1.4.1 — MIT License by Piyush Maurya</span>
+      <span>
+        <a href="https://github.com/piyushmaurya6/winflow">GitHub Repo</a> ·
+        <a href="https://github.com/piyushmaurya6/winflow/releases">Releases</a> ·
+        <a href="https://piyushmaurya6.github.io/fluxget/">FluxGet</a> ·
+        <a href="https://piyushmaurya6.github.io/wincrate/">WinCrate</a>
+      </span>
+    </footer>
+  </main>
+
+  <script>
+    const SHOWCASE = [
+      {
+        id: "pills",
+        label: "Floating Pill",
+        img: "images/floating-pills-showcase.png",
+        title: "Floating Status Pill (Zero Focus Steal)",
+        desc: "Live waveform pill hovers quietly above your taskbar while recording, transcribing, and cleaning text."
+      },
+      {
+        id: "engine",
+        label: "Engine & Providers",
+        img: "images/settings-engine.png",
+        title: "Engine, Language & Provider Switcher",
+        desc: "Switch cleanly between Hinglish, English, Hindi, Offline faster-whisper, and 8 cloud AI providers."
+      },
+      {
+        id: "cleanup",
+        label: "Settings & Shortcuts",
+        img: "images/settings-cleanup.png",
+        title: "Disfluency Cleanup & Shortcut Controls",
+        desc: "Automatic filler-word removal, tactile button sounds, and customizable Alt+X activation."
+      },
+      {
+        id: "history",
+        label: "Dictation History",
+        img: "images/settings-history.png",
+        title: "Searchable Dictation History",
+        desc: "Review, copy, or reuse any previous voice dictation straight from the clean history view."
+      },
+      {
+        id: "installer",
+        label: "One-Click Installer",
+        img: "images/installer.png",
+        title: "Native WinFlow Setup Wizard",
+        desc: "Single clean progress bar installs WinFlow.exe, shortcuts, and uninstaller without extra runtimes."
+      }
+    ];
+
+    const tabsEl = document.getElementById("wf-tabs");
+    const imgEl = document.getElementById("wf-preview-img");
+    const titleEl = document.getElementById("wf-preview-title");
+    const descEl = document.getElementById("wf-preview-desc");
+    let activeId = "pills";
+
+    function renderTabs() {
+      tabsEl.innerHTML = SHOWCASE.map((item) => `
+        <button type="button" class="tab-pill ${item.id === activeId ? "active" : ""}" data-tab-target="${item.id}">
+          ${item.label}
+        </button>
+      `).join("");
+      tabsEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeId = btn.dataset.tabTarget;
+          const found = SHOWCASE.find((s) => s.id === activeId);
+          if (found) {
+            imgEl.src = found.img;
+            imgEl.alt = found.title;
+            titleEl.textContent = found.title;
+            descEl.textContent = found.desc;
+          }
+          renderTabs();
+        });
+      });
+    }
+
+    renderTabs();
+  </script>
+</body>
+</html>
