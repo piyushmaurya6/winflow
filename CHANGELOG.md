@@ -2,6 +2,17 @@
 
 All notable changes to **WinFlow** are documented in this file.
 
+## [1.6.0] - 2026-12-19
+
+### Added
+- **Google Gemini Live Real-Time Streaming Mode (`winflow/live_gemini.py`, `Live` button)**: Speak and watch clean words type directly at your cursor **while you speak** over Google's Gemini Live WebSocket API (`models/gemini-3.5-transcribe-live` with automatic fallback to `gemini-transcribe-live-1` and `gemini-2.5-flash-native-audio-latest`).
+  - Zero-dependency RFC 6455 TLS WebSocket client with persistent frame buffering, LocalAgreement-2 zero-backspace word streaming, on-the-fly Hinglish Romanization, filler stripping, and Push-to-Talk modifier safety.
+  - Zero-clipboard Unicode typing (`type_text_at_cursor` via `SendInput` + `KEYEVENTF_UNICODE`) and live 16 kHz PCM16 audio callback (`AudioRecorder.start(..., on_pcm16_chunk=...)`).
+  - Seamless fallback to batch Gemini if the WebSocket drops mid-dictation.
+
+### Fixed
+- **Floating Speaking Pill Border & Waveform Bar Rendering (`winflow/overlay.py`)**: Switched PIL drawing to `"RGBA"` alpha-compositing (`SRC_OVER`), removed the translucent top bar dot that turned the upper half of all 5 waveform bars greyish, restricted the inner glass sheen strictly inside the flat capsule cavity, and drew the outer border **last** so the pill perimeter is seamlessly closed at 360° across all DPI scales.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added

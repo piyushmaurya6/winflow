@@ -91,31 +91,32 @@ def draw_logo_mark(size: int = 512) -> Image.Image:
 def render_pill_card(state: str, label: str, bars: list[float] | None = None, scale: int = 2) -> Image.Image:
     pw, ph = 296 * scale, 54 * scale
     img = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
+    draw = ImageDraw.Draw(img, "RGBA")
 
     pad = 4 * scale
+    body_box = (pad, pad, pw - pad, ph - pad)
+    pill_r = (ph - 2 * pad) // 2
     border_color = {
-        "listening": (255, 92, 92, 200),
-        "holding": (255, 146, 72, 205),
-        "processing": (99, 140, 255, 205),
-        "success": (62, 207, 142, 205),
+        "live": (74, 188, 255, 248),
+        "listening": (255, 96, 102, 246),
+        "holding": (255, 146, 72, 244),
+        "processing": (99, 140, 255, 244),
+        "success": (62, 207, 142, 244),
     }[state]
 
-    draw.rounded_rectangle(
-        (pad, pad, pw - pad, ph - pad),
-        radius=(ph - 2 * pad) // 2,
-        fill=(20, 21, 28, 248),
-        outline=border_color,
-        width=2 * scale,
-    )
+    draw.rounded_rectangle(body_box, radius=pill_r, fill=(15, 18, 27, 250))
 
     cy = ph // 2
     left_x = 19 * scale
     font_main = load_font(13 * scale, bold=True)
 
-    if state in ("listening", "holding"):
+    if state in ("live", "listening", "holding"):
         bar_vals = bars or [0.42, 0.82, 0.98, 0.68, 0.36]
-        bar_col = (255, 96, 96, 255) if state == "listening" else (255, 152, 76, 255)
+        bar_col = (
+            (82, 200, 255, 255)
+            if state == "live"
+            else ((255, 96, 100, 255) if state == "listening" else (255, 152, 76, 255))
+        )
         for i, v in enumerate(bar_vals):
             bh = int((6 + v * 17) * scale)
             bx = left_x + i * (7 * scale)
@@ -149,6 +150,7 @@ def render_pill_card(state: str, label: str, bars: list[float] | None = None, sc
         text_x = left_x + 27 * scale
 
     draw.text((text_x, cy), label, font=font_main, fill=(244, 246, 252, 255), anchor="lm")
+    draw.rounded_rectangle(body_box, radius=pill_r, fill=None, outline=border_color, width=2 * scale)
     return img.resize((pw // 2, ph // 2), Image.Resampling.LANCZOS)
 
 
@@ -188,7 +190,7 @@ def build_hero_banner() -> None:
     base.alpha_composite(logo, (72, 68))
     d.text((172, 92), "WinFlow", font=load_font(44, bold=True), fill=(246, 248, 255, 255), anchor="lm")
     d.rounded_rectangle((366, 76, 456, 108), radius=16, fill=(32, 48, 92, 240), outline=(92, 138, 255, 190), width=1)
-    d.text((411, 92), "v1.5.0", font=load_font(14, bold=True, mono=True), fill=(158, 192, 255, 255), anchor="mm")
+    d.text((411, 92), "v1.6.0", font=load_font(14, bold=True, mono=True), fill=(158, 192, 255, 255), anchor="mm")
 
     d.text((76, 188), "AI Voice Dictation", font=load_font(48, bold=True), fill=(248, 250, 255, 255))
     d.text((76, 246), "for Windows 10 & 11.", font=load_font(48, bold=True), fill=(116, 162, 255, 255))
@@ -288,10 +290,10 @@ def build_floating_pills_showcase() -> None:
     )
 
     states = [
+        ("live", "Live… (Alt+X)", "Gemini Live", [0.46, 0.92, 1.0, 0.78, 0.44]),
         ("listening", "Listening… (Alt+X)", "Tap Alt+X", [0.35, 0.85, 1.0, 0.72, 0.40]),
-        ("holding", "Release to paste", "Hold Alt+X", [0.55, 0.75, 0.92, 0.88, 0.50]),
-        ("processing", "Transcribing…", "Processing", None),
-        ("success", "Pasted", "Done", None),
+        ("processing", "Finishing…", "Processing", None),
+        ("success", "Done", "Complete", None),
     ]
 
     positions = [(70, 108), (634, 108), (70, 212), (634, 212)]

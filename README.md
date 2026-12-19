@@ -63,6 +63,7 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 
 ## ✨ Features
 
+- **Google Gemini Live Streaming (`Live` Mode)** — Stream speech directly through Google's Gemini Live API (`gemini-3.5-transcribe-live`) so words type live at your cursor **while you speak** with zero clipboard churn.
 - **Offline Model Manager (Download & Delete)** — Manage local `faster-whisper` models (`Tiny`, `Base`, `Small`, `Large`) directly in the **`Models`** tab with exact storage usage, live progress bars, and one-click **`Delete` / `Delete All`** to free disk space.
 - **Tactile 3D Native App UI** — Machined dark 3D interface with beveled push-buttons, sound feedback, pointer-tracking card sheen, and a glassmorphic floating waveform pill.
 - **Automatic GitHub Updates** — Checks GitHub for new releases automatically whenever WinFlow opens, downloads and SHA-256-verifies the update in the background, and prompts you to update and restart in one click.

@@ -118,6 +118,8 @@ class SpeechEngine:
 
     def needs_local_stt(self, cfg: AppConfig) -> bool:
         """Return True if local faster-whisper is needed for raw speech capture."""
+        if cfg.engine_mode == "live":
+            return False
         if cfg.engine_mode != "cloud":
             return True
         if cfg.cloud_provider in ("groq", "gemini", "openai"):
@@ -129,6 +131,23 @@ class SpeechEngine:
 
     def warm_cloud_connection_async(self, cfg: AppConfig) -> None:
         """Pre-warm DNS + TLS connection to active cloud endpoint."""
+        if cfg.engine_mode == "live":
+            gk = cfg.get_api_key("gemini")
+            if not gk:
+                return
+
+            def _warm_live() -> None:
+                try:
+                    self._http.get(
+                        "https://generativelanguage.googleapis.com/v1beta/models",
+                        headers={"x-goog-api-key": gk},
+                        timeout=4.0,
+                    )
+                except Exception:
+                    pass
+
+            threading.Thread(target=_warm_live, name="WinFlow-LiveWarmup", daemon=True).start()
+            return
         if cfg.engine_mode != "cloud":
             return
         prov = cfg.cloud_provider

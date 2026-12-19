@@ -217,6 +217,7 @@ class AudioRecorder:
         self._recording = False
         self._cancelled = False
         self._current_level = 0.0
+        self._on_pcm16_chunk: Callable[[bytes], None] | None = None
 
     @property
     def current_level(self) -> float:
@@ -308,6 +309,7 @@ class AudioRecorder:
         on_waiting: Callable[[str], None] | None = None,
         should_abort: Callable[[], bool] | None = None,
         wait_for_bt_s: float = 4.5,
+        on_pcm16_chunk: Callable[[bytes], None] | None = None,
     ) -> None:
         global _ACTIVE_STREAMS
         self._cancelled = False
@@ -355,6 +357,7 @@ class AudioRecorder:
                 raise RuntimeError("No working microphone found")
 
             self._stream, self._stream_rate = opened
+            self._on_pcm16_chunk = on_pcm16_chunk
             self._recording = True
             with _PA_LOCK:
                 _ACTIVE_STREAMS += 1
@@ -373,10 +376,24 @@ class AudioRecorder:
         scaled = min(1.0, rms * 8.5)
         self._current_level = 0.55 * self._current_level + 0.45 * scaled
 
+        cb = self._on_pcm16_chunk
+        if cb is not None and len(chunk) > 0:
+            try:
+                chunk_16k = (
+                    _resample_to_16k(chunk, self._stream_rate)
+                    if self._stream_rate != SAMPLE_RATE
+                    else chunk
+                )
+                pcm_bytes = (np.clip(chunk_16k, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+                cb(pcm_bytes)
+            except Exception:
+                pass
+
     def stop(self) -> tuple[np.ndarray, bytes, float]:
         """Stop recording and return (float32_16k_samples, wav_bytes, duration_seconds)."""
         with self._lock:
             self._recording = False
+            self._on_pcm16_chunk = None
             chunks = self._chunks
             src_rate = self._stream_rate
             self._chunks = []
@@ -420,6 +437,7 @@ class AudioRecorder:
         self._cancelled = True
         with self._lock:
             self._recording = False
+            self._on_pcm16_chunk = None
             self._chunks = []
             self._current_level = 0.0
             self._stop_unlocked()

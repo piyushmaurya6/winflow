@@ -553,6 +553,180 @@ def test_offline_model_manager_download_and_delete() -> None:
             eng.close()
 
 
+def test_overlay_pill_alpha_and_border_integrity() -> None:
+    import numpy as np
+
+    pill = FloatingPillOverlay(lambda: 0.72)
+    for scale in (1.0, 1.5):
+        pw = int(round(300 * scale))
+        ph = int(round(52 * scale))
+        for state, label in (("listening", "Listening… (Alt+X)"), ("live", "Live… (Alt+X)")):
+            pill._state = state
+            pill._label = label
+            pill._bars = [0.55, 0.85, 0.96, 0.80, 0.50]
+            raw_bgra = pill._paint_pill_bgra(pw, ph, scale)
+            arr = np.frombuffer(raw_bgra, dtype=np.uint8).reshape((ph, pw, 4))
+            b, g, r, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
+
+            # Un-premultiply straight RGB for color checks where alpha > 0
+            af = np.maximum(a.astype(np.float32) / 255.0, 1e-6)
+            sr = np.clip(r.astype(np.float32) / af, 0, 255)
+            sg = np.clip(g.astype(np.float32) / af, 0, 255)
+            sb = np.clip(b.astype(np.float32) / af, 0, 255)
+
+            # 1. Verify top and bottom border straight center segments are 100% closed (no alpha hole)
+            x_start, x_end = int(pw * 0.25), int(pw * 0.75)
+            top_region_a = a[: ph // 2, x_start:x_end]
+            bot_region_a = a[ph // 2 :, x_start:x_end]
+            assert np.all(top_region_a.max(axis=0) >= 240), f"Gap in top border ({state} @{scale}x)"
+            assert np.all(bot_region_a.max(axis=0) >= 240), f"Gap in bottom border ({state} @{scale}x)"
+
+            # Every column in the straight middle must have a bright colored border pixel on top AND bottom
+            if state == "listening":
+                top_border_ok = ((sr[: int(ph * 0.3), x_start:x_end] > 180) & (a[: int(ph * 0.3), x_start:x_end] >= 220)).any(axis=0)
+                bot_border_ok = ((sr[int(ph * 0.7) :, x_start:x_end] > 180) & (a[int(ph * 0.7) :, x_start:x_end] >= 220)).any(axis=0)
+            else:
+                top_border_ok = ((sb[: int(ph * 0.3), x_start:x_end] > 180) & (a[: int(ph * 0.3), x_start:x_end] >= 220)).any(axis=0)
+                bot_border_ok = ((sb[int(ph * 0.7) :, x_start:x_end] > 180) & (a[int(ph * 0.7) :, x_start:x_end] >= 220)).any(axis=0)
+            assert np.all(top_border_ok), f"Top border color broken ({state} @{scale}x)"
+            assert np.all(bot_border_ok), f"Bottom border color broken ({state} @{scale}x)"
+
+            # 2. Verify interior center strip has zero semi-transparent holes
+            mid_y = ph // 2
+            interior_a = a[mid_y - 3 : mid_y + 3, int(pw * 0.75) : int(pw * 0.88)]
+            assert np.all(interior_a >= 240), f"Semi-transparent hole inside pill ({state} @{scale}x)"
+
+            # 3. Verify all 5 waveform bars are solid vibrant color on BOTH upper and lower halves (zero grey washout)
+            bar_zone_l = int(round(14 * scale))
+            bar_zone_r = int(round(56 * scale))
+            if state == "listening":
+                bar_mask = (sr[:, bar_zone_l:bar_zone_r] > 210) & (sg[:, bar_zone_l:bar_zone_r] < 145) & (a[:, bar_zone_l:bar_zone_r] >= 245)
+            else:
+                bar_mask = (sb[:, bar_zone_l:bar_zone_r] > 210) & (sg[:, bar_zone_l:bar_zone_r] > 160) & (sr[:, bar_zone_l:bar_zone_r] < 135) & (a[:, bar_zone_l:bar_zone_r] >= 245)
+
+            upper_cols = bar_mask[int(ph * 0.28) : mid_y, :].any(axis=0)
+            lower_cols = bar_mask[mid_y : int(ph * 0.72), :].any(axis=0)
+            assert int(upper_cols.sum()) >= int(round(12 * scale)), f"Upper half of bars washed out ({state} @{scale}x)"
+            assert int(lower_cols.sum()) >= int(round(12 * scale)), f"Lower half of bars missing ({state} @{scale}x)"
+
+
+def test_gemini_live_agreement_and_hinglish() -> None:
+    from winflow.live_gemini import LiveTranscriptAccumulator
+
+    # Exact trace modeled after live Gemini 3.5 Transcribe Live probe (2 sentences)
+    acc = LiveTranscriptAccumulator(language="en", remove_fillers=True, smart_formatting=True, style_mode="clean")
+    trace = [
+        ("interim", "Hello"),
+        ("interim", "Hello"),
+        ("interim", "Hello everyone."),
+        ("interim", "Hello everyone, this is"),
+        ("interim", "Hello everyone. This is the first"),
+        ("interim", "Hello everyone. This is the first sentence."),
+        ("interim", "Hello everyone. This is the first sentence."),
+        ("final", "Hello everyone, this is the first sentence."),
+        ("interim", "And now here"),
+        ("interim", "And now here is the"),
+        ("interim", "And now here is the second"),
+        ("interim", "And now here is the second sentence"),
+        ("interim", "And now here is the second sentence after a pause."),
+        ("interim", "And now here is the second sentence after a pause."),
+        ("final", "And now here is the second sentence after a pause."),
+    ]
+    emitted_chunks: list[str] = []
+    for kind, txt in trace:
+        d = acc.feed_interim(txt) if kind == "interim" else acc.feed_final(txt)
+        if d:
+            emitted_chunks.append(d)
+
+    joined = "".join(emitted_chunks)
+    assert len(emitted_chunks) >= 4, f"Expected incremental streaming chunks, got {emitted_chunks}"
+    assert joined.lower().count("everyone") == 1, f"Duplicate word detected: {joined!r}"
+    assert joined.lower().count("sentence") == 2, f"Missing or duplicated sentence: {joined!r}"
+    assert "after a pause." in joined, f"Missing tail: {joined!r}"
+    assert acc.full_text == joined.strip()
+
+    # Exact Hinglish Devanagari -> Latin revision trace
+    acc_h = LiveTranscriptAccumulator(language="hinglish", remove_fillers=True, smart_formatting=True, style_mode="clean")
+    h_emitted = []
+    for kind, txt in [
+        ("interim", "By"),
+        ("interim", "भाई अपने"),
+        ("interim", "भाई अपना काम जल्दी"),
+        ("interim", "Bhai apna kaam jaldi karo."),
+        ("interim", "Bhai apna kaam jaldi karo and push the code to GitHub."),
+        ("interim", "Bhai apna kaam jaldi karo and push the code to GitHub."),
+        ("final", "Bhai, apna kaam jaldi karo and push the code to GitHub."),
+    ]:
+        d = acc_h.feed_interim(txt) if kind == "interim" else acc_h.feed_final(txt)
+        if d:
+            h_emitted.append(d)
+    h_joined = "".join(h_emitted)
+    assert not contains_devanagari(h_joined), f"Devanagari leaked in live Hinglish: {h_joined!r}"
+    assert "apna" in h_joined.lower() and "github" in h_joined.lower(), f"Bad Hinglish output: {h_joined!r}"
+
+    # Filler stripping + voice command ("new line")
+    acc_cmd = LiveTranscriptAccumulator(language="en", remove_fillers=True, smart_formatting=True, style_mode="clean")
+    out_cmd = acc_cmd.feed_final("um hello world new line let us go")
+    assert "um" not in out_cmd.lower()
+    assert "\n" in out_cmd and "hello world" in out_cmd.lower()
+
+    # native_audio delta fallback mode
+    acc_d = LiveTranscriptAccumulator(language="en", remove_fillers=True, smart_formatting=True, style_mode="clean")
+    parts = [acc_d.feed_delta(c) for c in (" He", "llo", " every", "one.", " Good", " day")]
+    parts.append(acc_d.flush_delta())
+    d_out = "".join(parts)
+    assert "Hello" in d_out and "everyone." in d_out and "Good day" in d_out, f"Bad delta output: {d_out!r}"
+
+
+def test_unicode_sendinput_builder_and_audio_pcm_callback() -> None:
+    import numpy as np
+    import winflow.audio as wa
+    from winflow.config import AppConfig
+    from winflow.engine import SpeechEngine
+    from winflow.hotkey import KEYEVENTF_KEYUP, MAGIC_EXTRA_INFO
+    from winflow.injector import KEYEVENTF_UNICODE, VK_RETURN, build_unicode_inputs
+
+    # 1. Unicode SendInput builder handles ASCII, newline, Devanagari, and emoji surrogate pairs
+    evs = build_unicode_inputs("Hi\nनमस्ते 🚀")
+    assert len(evs) > 0 and len(evs) % 2 == 0
+    assert all(e.u.ki.dwExtraInfo == MAGIC_EXTRA_INFO for e in evs)
+    # Find newline VK_RETURN down/up
+    assert any(e.u.ki.wVk == VK_RETURN and e.u.ki.dwFlags == 0 for e in evs)
+    assert any(e.u.ki.wVk == VK_RETURN and e.u.ki.dwFlags == KEYEVENTF_KEYUP for e in evs)
+    # Ensure emoji surrogate pair emitted as 2 UTF-16 code units (4 events)
+    assert any(e.u.ki.wScan == 0xD83D and (e.u.ki.dwFlags & KEYEVENTF_UNICODE) for e in evs)
+    assert any(e.u.ki.wScan == 0xDE80 and (e.u.ki.dwFlags & KEYEVENTF_UNICODE) for e in evs)
+
+    # 2. AudioRecorder._audio_callback resamples 48kHz stereo -> 16kHz mono int16 PCM bytes
+    got_pcm: list[bytes] = []
+    rec = wa.AudioRecorder()
+    rec._stream_rate = 48000
+    rec._recording = True
+    rec._on_pcm16_chunk = got_pcm.append
+    stereo_48k = np.full((3072, 2), 0.25, dtype=np.float32)  # 64ms at 48kHz
+    rec._audio_callback(stereo_48k, 3072, None, None)
+    assert len(got_pcm) == 1
+    pcm_arr = np.frombuffer(got_pcm[0], dtype="<i2")
+    assert abs(len(pcm_arr) - 1024) <= 2, f"Expected ~1024 16kHz samples, got {len(pcm_arr)}"
+    assert int(np.mean(pcm_arr)) > 7000
+
+    # 3. engine_mode="live" never triggers local faster-whisper preload & exposes Gemini key check
+    eng = SpeechEngine()
+    try:
+        assert eng.needs_local_stt(AppConfig(engine_mode="live")) is False
+    finally:
+        eng.close()
+
+    with tempfile.TemporaryDirectory() as td:
+        cm = ConfigManager(Path(td) / "live_cfg.json")
+        assert cm.has_gemini_key() is False
+        cm.update(engine_mode="live", api_keys={"gemini": "test-gem-key"})
+        assert cm.has_gemini_key() is True
+        assert cm.has_active_cloud_key() is True
+        assert 'id="cardLive"' in MINIMALIST_HTML
+        assert "selectEngineMode('live')" in MINIMALIST_HTML
+
+
 if __name__ == "__main__":
     test_win32_struct_sizes()
     test_minimal_ui_has_no_overexplanation_or_examples()
@@ -560,6 +734,9 @@ if __name__ == "__main__":
     test_config_and_settings_ipc()
     test_alt_x_hook_and_win_h_passthrough()
     test_overlay_topmost_z_order_and_self_healing()
+    test_overlay_pill_alpha_and_border_integrity()
+    test_gemini_live_agreement_and_hinglish()
+    test_unicode_sendinput_builder_and_audio_pcm_callback()
     test_auto_updater_github_check_and_download()
     test_bluetooth_hotplug_and_mic_resampling()
     test_offline_model_manager_download_and_delete()

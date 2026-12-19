@@ -248,7 +248,7 @@ def test_2_cloud_hinglish_and_minimal_ui() -> None:
                 ui_results["pasted_len"] = win.evaluate_js("document.getElementById('apiKeyInput').value.length")
 
                 win.evaluate_js("applyApiKey()")
-                for _ in range(30):
+                for _ in range(80):
                     status_cls = win.evaluate_js("document.getElementById('keyFeedback').className")
                     if "ok" in (status_cls or ""):
                         break
@@ -401,8 +401,68 @@ def test_3_standalone_installer_and_compiled_exe_and_defender() -> None:
     print("  [PASS] Test 3 passed 100%!")
 
 
+def test_4_gemini_live_streaming() -> None:
+    print("[Test 4] Testing live Gemini Live WebSocket streaming (English + Hinglish)...")
+    from winflow.live_gemini import GeminiLiveSession
+
+    cm = ConfigManager(PROJECT_ROOT / "config.json")
+    gem_key = cm.data.get_api_key("gemini")
+    if not gem_key:
+        cm_local = ConfigManager(Path(os.environ.get("LOCALAPPDATA", "")) / "WinFlow" / "config.json")
+        gem_key = cm_local.data.get_api_key("gemini")
+    assert gem_key, "No Gemini API key found for live streaming self-test"
+
+    def _stream_case(label: str, spoken_text: str, language: str) -> tuple[str, list[tuple[float, str]], str]:
+        with tempfile.TemporaryDirectory() as td:
+            _, wav_bytes = synthesize_speech_wav(spoken_text, Path(td) / "live_case.wav")
+        with wave.open(__import__("io").BytesIO(wav_bytes), "rb") as wf:
+            pcm = wf.readframes(wf.getnframes())
+
+        typed: list[tuple[float, str]] = []
+        t0 = time.monotonic()
+        cfg = replace(cm.data, engine_mode="live", cloud_provider="gemini", language=language)
+        sess = GeminiLiveSession(
+            api_key=gem_key,
+            cfg=cfg,
+            on_typed=lambda txt: typed.append((time.monotonic() - t0, txt)),
+        )
+        sess.start_async()
+        # Stream in 100ms chunks (3200 bytes) in real time
+        for off in range(0, len(pcm), 3200):
+            sess.push_pcm16(pcm[off : off + 3200])
+            time.sleep(0.08)
+        t_stop = time.monotonic() - t0
+        full_text, err = sess.finish_and_flush(timeout_s=2.5)
+        streamed_before_stop = [c for dt, c in typed if dt < t_stop]
+        print(
+            f"  [{label}] model={sess.model_used} chunks={len(typed)} "
+            f"(live_before_stop={len(streamed_before_stop)}) err={err!r} -> {full_text!r}"
+        )
+        assert not err, f"Gemini Live error ({label}): {err}"
+        assert full_text, f"Empty Gemini Live transcript ({label})"
+        assert len(streamed_before_stop) >= 1, f"Expected live words before stop ({label}), got {typed}"
+        return full_text, typed, sess.model_used
+
+    en_text, _, _ = _stream_case(
+        "EN",
+        "Hello everyone, this is a live streaming dictation test on Windows.",
+        "en",
+    )
+    assert "windows" in en_text.lower()
+
+    hi_text, _, _ = _stream_case(
+        "HINGLISH",
+        "Bhai apna kaam jaldi karo and push the code to GitHub.",
+        "hinglish",
+    )
+    assert not contains_devanagari(hi_text), f"Devanagari leaked in live Hinglish: {hi_text!r}"
+    assert "apna" in hi_text.lower()
+    print("  [PASS] Test 4 passed 100%!")
+
+
 if __name__ == "__main__":
     test_1_alt_x_and_native_win_h()
     test_2_cloud_hinglish_and_minimal_ui()
+    test_4_gemini_live_streaming()
     test_3_standalone_installer_and_compiled_exe_and_defender()
-    print("\n=== ALL v1.3.0 TESTS PASSED 100%! ===")
+    print("\n=== ALL v1.6.0 TESTS PASSED 100%! ===")

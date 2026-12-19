@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import concurrent.futures
 import ctypes
 import logging
@@ -24,6 +25,7 @@ from .config import (
 from .engine import SpeechEngine
 from .hotkey import AltXHotkeyListener
 from .injector import paste_text_at_cursor, set_clipboard_text
+from .live_gemini import GeminiLiveSession
 from .overlay import FloatingPillOverlay, enable_per_monitor_dpi
 from .settings_ui import (
     CHECK_UPDATE_EVENT_NAME,
@@ -50,6 +52,7 @@ logging.basicConfig(
 log = logging.getLogger("winflow.app")
 
 MAX_RECORD_SECONDS = 90.0
+MAX_LIVE_RECORD_SECONDS = 180.0
 HARD_TRANSCRIBE_TIMEOUT_S = 14.0
 
 
@@ -61,7 +64,9 @@ def _create_tray_icon(mode: str, recording: bool = False, paused: bool = False) 
     if paused:
         bg = (107, 114, 128, 255)
     elif recording:
-        bg = (239, 68, 68, 255)
+        bg = (14, 165, 233, 255) if mode == "live" else (239, 68, 68, 255)
+    elif mode == "live":
+        bg = (14, 165, 233, 255)
     elif mode == "cloud":
         bg = (79, 124, 255, 255)
     else:
@@ -100,6 +105,8 @@ class WinFlowApp:
             max_workers=2, thread_name_prefix="WinFlow-STT"
         )
         self._max_record_timer: threading.Timer | None = None
+        self._live_session: GeminiLiveSession | None = None
+        self._live_started_at: float = 0.0
         self._mutex_handle = None
         self._shutdown_event = None
         self._check_update_event = None
@@ -188,14 +195,30 @@ class WinFlowApp:
             return
 
         cfg = self.config_mgr.data
+        use_live = cfg.engine_mode == "live"
+        live_session: GeminiLiveSession | None = None
+
+        if use_live:
+            gemini_key = cfg.get_api_key("gemini")
+            if not gemini_key:
+                self.hotkey.reset_state()
+                self.overlay.show_toast("Add Gemini key", is_error=True, duration_s=1.8)
+                self.settings_ui.open_settings(tab_index=0)
+                return
+            live_session = GeminiLiveSession(api_key=gemini_key, cfg=cfg)
+            live_session.start_async()
+
         try:
             self.recorder.start(
                 device=cfg.input_device,
                 device_name=cfg.input_device_name,
                 on_waiting=self.overlay.show_processing,
                 should_abort=lambda: not self.hotkey.is_recording,
+                on_pcm16_chunk=live_session.push_pcm16 if live_session else None,
             )
         except Exception as exc:
+            if live_session is not None:
+                live_session.cancel()
             self.hotkey.reset_state()
             if str(exc) == "Cancelled":
                 self.overlay.hide()
@@ -203,14 +226,18 @@ class WinFlowApp:
             self.overlay.show_toast(str(exc), is_error=True, duration_s=2.2)
             return
 
+        self._live_session = live_session
+        self._live_started_at = time.perf_counter() if live_session else 0.0
+
         self._cancel_max_timer()
-        self._max_record_timer = threading.Timer(MAX_RECORD_SECONDS, self._auto_stop_long_recording)
+        max_dur = MAX_LIVE_RECORD_SECONDS if live_session else MAX_RECORD_SECONDS
+        self._max_record_timer = threading.Timer(max_dur, self._auto_stop_long_recording)
         self._max_record_timer.daemon = True
         self._max_record_timer.start()
 
         play_cue("start", enabled=cfg.sound_cues)
-        if trigger_kind == "holding":
-            self.overlay.show_listening("Listening…")
+        if live_session is not None:
+            self.overlay.show_live("Live… (Alt+X)" if trigger_kind == "toggled" else "Live…")
         elif trigger_kind == "toggled":
             self.overlay.show_listening("Listening… (Alt+X)")
         else:
@@ -223,6 +250,12 @@ class WinFlowApp:
             self._handle_record_stop()
 
     def _handle_mode_changed(self, new_mode: str) -> None:
+        if self._live_session is not None:
+            if new_mode == "toggled":
+                self.overlay.show_live("Live… (Alt+X)")
+            elif new_mode == "holding":
+                self.overlay.show_live("Live • Release to finish")
+            return
         if new_mode == "toggled":
             self.overlay.show_listening("Listening… (Alt+X)")
         elif new_mode == "holding":
@@ -230,6 +263,9 @@ class WinFlowApp:
 
     def _handle_record_cancel(self) -> None:
         self._cancel_max_timer()
+        if self._live_session is not None:
+            self._live_session.cancel()
+            self._live_session = None
         self.recorder.cancel()
         play_cue("cancel", enabled=self.config_mgr.data.sound_cues)
         self.overlay.show_toast("Cancelled", is_error=False, duration_s=0.8)
@@ -237,9 +273,20 @@ class WinFlowApp:
 
     def _handle_record_stop(self) -> None:
         self._cancel_max_timer()
+        live_session = self._live_session
+        self._live_session = None
         samples, wav_bytes, duration_s = self.recorder.stop()
         self._refresh_tray_icon(recording=False)
         play_cue("stop", enabled=self.config_mgr.data.sound_cues)
+
+        if live_session is not None:
+            threading.Thread(
+                target=self._finish_live_session_guarded,
+                args=(live_session, samples, wav_bytes, duration_s),
+                name="WinFlow-LiveFinish",
+                daemon=True,
+            ).start()
+            return
 
         if duration_s < 0.18 or len(samples) == 0:
             self.overlay.hide()
@@ -251,6 +298,70 @@ class WinFlowApp:
             name="WinFlow-TranscribeGuard",
             daemon=True,
         ).start()
+
+    def _finish_live_session_guarded(
+        self,
+        session: GeminiLiveSession,
+        samples,
+        wav_bytes: bytes,
+        duration_s: float,
+    ) -> None:
+        if not self._busy_transcribing.acquire(blocking=False):
+            session.cancel()
+            return
+        toast_shown = False
+        try:
+            cfg = self.config_mgr.data
+            self.overlay.show_processing("Finishing…")
+            full_text, live_err = session.finish_and_flush(timeout_s=2.0)
+            elapsed_ms = int((time.perf_counter() - self._live_started_at) * 1000) if self._live_started_at else 0
+
+            if full_text:
+                mode_label = "Gemini Live • Hinglish" if cfg.language == "hinglish" else "Gemini Live"
+                self.config_mgr.add_history(
+                    raw_text=full_text,
+                    cleaned_text=full_text,
+                    mode_label=mode_label,
+                    latency_ms=elapsed_ms,
+                )
+                log.info("Live streamed via %s (%d chars)", session.model_used or "gemini-live", len(full_text))
+                self.overlay.show_toast("Done", duration_s=0.65)
+                toast_shown = True
+                return
+
+            # Seamless fallback to batch Gemini if WebSocket hiccuped and audio was recorded
+            if duration_s >= 0.35 and len(wav_bytes) > 0 and cfg.get_api_key("gemini"):
+                log.warning("Gemini Live returned empty (%s) — falling back to batch Gemini", live_err)
+                gem_cfg = replace(cfg, engine_mode="cloud", cloud_provider="gemini")
+                try:
+                    res = self.engine.process_audio(samples, wav_bytes, gem_cfg)
+                    if res.final_text:
+                        pasted = paste_text_at_cursor(res.final_text, restore_clipboard=cfg.restore_clipboard)
+                        self.config_mgr.add_history(
+                            raw_text=res.raw_text,
+                            cleaned_text=res.final_text,
+                            mode_label=res.mode_used,
+                            latency_ms=res.latency_ms,
+                        )
+                        if pasted:
+                            self.overlay.show_toast("Pasted", duration_s=0.75)
+                        else:
+                            set_clipboard_text(res.final_text)
+                            self.overlay.show_toast("Copied", duration_s=1.0)
+                        toast_shown = True
+                        return
+                except Exception as exc:
+                    log.warning("Gemini Live fallback failed: %s", exc)
+
+            if live_err and duration_s >= 0.35:
+                self.overlay.show_toast("Live error", is_error=True, duration_s=1.5)
+            else:
+                self.overlay.show_toast("No speech", is_error=False, duration_s=0.7)
+            toast_shown = True
+        finally:
+            if not toast_shown:
+                self.overlay.hide()
+            self._busy_transcribing.release()
 
     def _transcribe_and_paste_guarded(self, samples, wav_bytes: bytes) -> None:
         if not self._busy_transcribing.acquire(blocking=False):
@@ -305,6 +416,9 @@ class WinFlowApp:
         self._paused = not self._paused
         if self._paused:
             self._cancel_max_timer()
+            if self._live_session is not None:
+                self._live_session.cancel()
+                self._live_session = None
             self.hotkey.reset_state()
             self.recorder.cancel()
             self.overlay.show_toast("Paused", duration_s=1.2)
@@ -316,6 +430,11 @@ class WinFlowApp:
 
     def _switch_engine_mode(self, mode: str) -> None:
         play_sound("click", enabled=self.config_mgr.data.ui_sounds)
+        if mode == "live" and not self.config_mgr.has_gemini_key():
+            self.config_mgr.update(cloud_provider="gemini")
+            self.overlay.show_toast("Add Gemini key", is_error=True, duration_s=1.8)
+            self.settings_ui.open_settings(tab_index=0)
+            return
         if mode == "cloud" and not self.config_mgr.has_active_cloud_key():
             self.overlay.show_toast("Add API key first", is_error=True, duration_s=1.8)
             self.settings_ui.open_settings(tab_index=0)
@@ -324,8 +443,12 @@ class WinFlowApp:
         self._paused = False
         self.config_mgr.update(engine_mode=mode)
         self._on_config_updated(from_ui=False)
-        prov_badge = PROVIDER_SPECS.get(self.config_mgr.data.cloud_provider, {}).get("badge", "Cloud")
-        badge = prov_badge if mode == "cloud" else "Offline"
+        if mode == "live":
+            badge = "Gemini Live"
+        elif mode == "cloud":
+            badge = PROVIDER_SPECS.get(self.config_mgr.data.cloud_provider, {}).get("badge", "Cloud")
+        else:
+            badge = "Offline"
         self.overlay.show_toast(badge, duration_s=1.1)
 
     def _switch_cloud_provider(self, prov: str) -> None:
@@ -390,17 +513,18 @@ class WinFlowApp:
             self.engine.preload_local_model_async(cfg)
         else:
             self.engine.unload_local_model()
-        if cfg.engine_mode == "cloud":
+        if cfg.engine_mode in ("cloud", "live"):
             self.engine.warm_cloud_connection_async(cfg)
         self._refresh_tray_icon(recording=False)
         if self.tray:
             self.tray.update_menu()
         if from_ui and not self.hotkey.is_recording:
-            badge = (
-                PROVIDER_SPECS.get(cfg.cloud_provider, {}).get("badge", "Cloud")
-                if cfg.engine_mode == "cloud"
-                else "Offline"
-            )
+            if cfg.engine_mode == "live":
+                badge = "Gemini Live"
+            elif cfg.engine_mode == "cloud":
+                badge = PROVIDER_SPECS.get(cfg.cloud_provider, {}).get("badge", "Cloud")
+            else:
+                badge = "Offline"
             if cfg.language == "hinglish":
                 badge = f"{badge} • Hinglish"
             self.overlay.show_toast(f"Saved • {badge}", duration_s=1.0)
@@ -414,11 +538,12 @@ class WinFlowApp:
         if self._paused:
             self.tray.title = "WinFlow — Paused"
             return
-        provider_desc = (
-            PROVIDER_SPECS.get(cfg.cloud_provider, {}).get("badge", cfg.cloud_provider.upper())
-            if mode == "cloud"
-            else "Offline"
-        )
+        if mode == "live":
+            provider_desc = "Gemini Live"
+        elif mode == "cloud":
+            provider_desc = PROVIDER_SPECS.get(cfg.cloud_provider, {}).get("badge", cfg.cloud_provider.upper())
+        else:
+            provider_desc = "Offline"
         lang_tag = " • Hinglish" if cfg.language == "hinglish" else ""
         self.tray.title = f"WinFlow — {provider_desc}{lang_tag} (Alt+X)"
 
@@ -460,6 +585,12 @@ class WinFlowApp:
         return pystray.Menu(
             *top_items,
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                "Gemini Live",
+                lambda icon, item: self._switch_engine_mode("live"),
+                checked=lambda item: self.config_mgr.data.engine_mode == "live",
+                radio=True,
+            ),
             pystray.MenuItem(
                 "Cloud",
                 lambda icon, item: self._switch_engine_mode("cloud"),
@@ -573,7 +704,10 @@ class WinFlowApp:
         cfg = self.config_mgr.data
         if self.engine.needs_local_stt(cfg):
             self.engine.preload_local_model_async(cfg)
-        if cfg.engine_mode == "cloud":
+        if cfg.engine_mode == "live":
+            self.engine.warm_cloud_connection_async(cfg)
+            mode_badge = "Gemini Live"
+        elif cfg.engine_mode == "cloud":
             self.engine.warm_cloud_connection_async(cfg)
             mode_badge = PROVIDER_SPECS.get(cfg.cloud_provider, {}).get("badge", "Cloud")
         else:
@@ -610,6 +744,9 @@ class WinFlowApp:
             kernel32.CloseHandle(self._shutdown_event)
             self._shutdown_event = None
         self._cancel_max_timer()
+        if self._live_session is not None:
+            self._live_session.cancel()
+            self._live_session = None
         self.hotkey.stop()
         self.recorder.cancel()
         self.overlay.stop()

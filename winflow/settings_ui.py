@@ -288,6 +288,10 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     background: var(--blue);
     box-shadow: 0 0 8px rgba(90, 141, 255, 0.76);
   }
+  .status-dot.live {
+    background: #38bdf8;
+    box-shadow: 0 0 9px rgba(56, 189, 248, 0.85);
+  }
 
   /* 3D Raised Utility Buttons */
   .icon-btn {
@@ -504,8 +508,17 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
   /* 3D Mode Push-Buttons */
   .mode-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 8px;
+  }
+
+  .live-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 7px rgba(56, 189, 248, 0.82);
+    flex-shrink: 0;
   }
 
   .mode-btn {
@@ -551,6 +564,15 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
       inset 0 1px 0 rgba(205, 224, 255, 0.30),
       0 3px 0 rgba(24, 46, 108, 0.95),
       0 8px 20px rgba(72, 120, 255, 0.24);
+  }
+  .mode-btn.selected.live-sel {
+    color: #e0f2fe;
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.34) 0%, rgba(14, 116, 174, 0.30) 100%);
+    border-color: rgba(82, 200, 255, 0.72);
+    box-shadow:
+      inset 0 1px 0 rgba(205, 242, 255, 0.34),
+      0 3px 0 #0c4a6e,
+      0 8px 20px rgba(56, 189, 248, 0.25);
   }
   .mode-btn.selected.local-sel {
     color: #ecfdf5;
@@ -1089,6 +1111,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     <section class="pane active" id="pane-0">
       <div class="card">
         <div class="mode-grid">
+          <button class="mode-btn live-sel" id="cardLive" onclick="selectEngineMode('live')"><span class="live-dot"></span>Live</button>
           <button class="mode-btn" id="cardCloud" onclick="selectEngineMode('cloud')">Cloud</button>
           <button class="mode-btn local-sel" id="cardLocal" onclick="selectEngineMode('local')">Offline</button>
         </div>
@@ -1277,7 +1300,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     <div class="kbd-hint">
       <kbd>Alt</kbd> + <kbd>X</kbd>
       <span style="opacity:0.35;margin:0 2px">•</span>
-      <span id="appVerLabel">v1.5.0</span>
+      <span id="appVerLabel">v1.6.0</span>
       <button class="text-link" id="btnCheckUpdate" style="margin-left:3px" onclick="handleUpdateClick()">Check Update</button>
     </div>
     <button class="btn-primary" id="btnSaveAll" style="height:33px;padding:0 17px" onclick="saveAllSettings(true)">Save</button>
@@ -1288,6 +1311,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
   let audioCtx = null;
   let modelsPollTimer = null;
   let lastDownloadingIds = new Set();
+  let pendingLiveAfterKey = false;
 
   const PROVIDERS = {
     groq: { badge: "Groq", portalUrl: "https://console.groq.com/keys" },
@@ -1320,7 +1344,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     input_device: null,
     input_device_name: "",
     startup: false,
-    version: "1.5.0",
+    version: "1.6.0",
     ready_update: null,
     models_info: null,
     history: []
@@ -1470,7 +1494,10 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     const dot = document.getElementById("headerDot");
     const txt = document.getElementById("headerModeText");
     const langSuffix = state.language === "hinglish" ? " • Hinglish" : "";
-    if (state.engine_mode === "cloud") {
+    if (state.engine_mode === "live") {
+      dot.className = "status-dot live";
+      txt.textContent = "Gemini Live" + langSuffix;
+    } else if (state.engine_mode === "cloud") {
       dot.className = "status-dot cloud";
       txt.textContent = spec.badge + langSuffix;
     } else {
@@ -1482,6 +1509,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     document.getElementById("soundSvgOff").style.display = state.ui_sounds ? "none" : "block";
     document.getElementById("soundLabel").textContent = state.ui_sounds ? "Sound" : "Muted";
 
+    document.getElementById("cardLive").classList.toggle("selected", state.engine_mode === "live");
     document.getElementById("cardCloud").classList.toggle("selected", state.engine_mode === "cloud");
     document.getElementById("cardLocal").classList.toggle("selected", state.engine_mode === "local");
 
@@ -1513,7 +1541,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     document.getElementById("swStartup").classList.toggle("on", !!state.startup);
     document.getElementById("swAutoUpdate").classList.toggle("on", state.auto_check_updates !== false);
 
-    document.getElementById("appVerLabel").textContent = `v${state.version || "1.5.0"}`;
+    document.getElementById("appVerLabel").textContent = `v${state.version || "1.6.0"}`;
     const upBtn = document.getElementById("btnCheckUpdate");
     if (state.ready_update && state.ready_update.tag_name) {
       upBtn.textContent = `Update ${state.ready_update.tag_name}`;
@@ -1776,12 +1804,23 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
 
   async function selectEngineMode(mode) {
     captureCurrentKeyInput();
+    if (mode === "live" && !getProviderKey("gemini")) {
+      uiTone("error");
+      pendingLiveAfterKey = true;
+      state.cloud_provider = "gemini";
+      syncKeyInputFromProvider();
+      renderUI();
+      setFeedback("Enter Gemini API key", "err");
+      document.getElementById("apiKeyInput").focus();
+      return;
+    }
     if (mode === "cloud" && !getProviderKey(state.cloud_provider)) {
       uiTone("error");
       setFeedback("Enter an API key first", "err");
       document.getElementById("apiKeyInput").focus();
       return;
     }
+    pendingLiveAfterKey = false;
     uiTone("press");
     state.engine_mode = mode;
     renderUI();
@@ -1837,15 +1876,22 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     btn.textContent = "…";
     setFeedback("");
 
+    const preserveLive = (
+      state.cloud_provider === "gemini" &&
+      (state.engine_mode === "live" || pendingLiveAfterKey)
+    );
+
     try {
       const res = await window.pywebview.api.verify_and_apply_key(
         state.cloud_provider,
         keyVal,
         state.custom_base_url,
-        state.custom_model
+        state.custom_model,
+        preserveLive
       );
       if (res.ok) {
-        state.engine_mode = "cloud";
+        state.engine_mode = preserveLive ? "live" : "cloud";
+        pendingLiveAfterKey = false;
         renderUI();
         uiTone("apply");
         btn.textContent = "Applied";
@@ -2214,13 +2260,15 @@ class _SettingsJsApi:
         api_key: str,
         custom_base_url: str = "",
         custom_model: str = "",
+        preserve_live: bool = False,
     ) -> dict[str, Any]:
         key = (api_key or "").strip()
         if not key:
             return {"ok": False, "message": "Enter an API key"}
 
+        target_mode = "live" if (preserve_live and provider == "gemini") else "cloud"
         badge = PROVIDER_SPECS.get(provider, {}).get("badge", provider.upper())
-        verified_msg = f"{badge} active"
+        verified_msg = "Gemini Live active" if target_mode == "live" else f"{badge} active"
 
         try:
             with httpx.Client(timeout=4.5, follow_redirects=True) as client:
@@ -2266,7 +2314,7 @@ class _SettingsJsApi:
             verified_msg = f"{badge} saved"
 
         updates: dict[str, Any] = {
-            "engine_mode": "cloud",
+            "engine_mode": target_mode,
             "cloud_provider": provider,
             "api_keys": {provider: key},
         }

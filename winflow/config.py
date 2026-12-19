@@ -76,7 +76,7 @@ SUPPORTED_PROVIDERS = tuple(PROVIDER_SPECS.keys())
 
 @dataclass
 class AppConfig:
-    engine_mode: str = "local"
+    engine_mode: str = "local"  # "live", "cloud", "local"
     cloud_provider: str = "groq"
 
     # Legacy fields kept synced for backward compatibility
@@ -237,7 +237,13 @@ class ConfigManager:
 
     def has_active_cloud_key(self) -> bool:
         with self._lock:
+            if self.data.engine_mode == "live":
+                return bool(self.data.get_api_key("gemini"))
             return bool(self.data.get_api_key())
+
+    def has_gemini_key(self) -> bool:
+        with self._lock:
+            return bool(self.data.get_api_key("gemini"))
 
 
 def _startup_command() -> str:

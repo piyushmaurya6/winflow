@@ -377,6 +377,9 @@ class FloatingPillOverlay:
     def show_listening(self, label: str = "Listening…") -> None:
         self._push("listening", label, 0.0)
 
+    def show_live(self, label: str = "Live… (Alt+X)") -> None:
+        self._push("live", label, 0.0)
+
     def show_processing(self, label: str = "Transcribing…") -> None:
         self._push("processing", label, 0.0)
 
@@ -479,54 +482,77 @@ class FloatingPillOverlay:
         s = dpi_scale * ss
 
         img = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(img)
+        # Use "RGBA" mode so every translucent draw call alpha-composites (SRC_OVER)
+        # instead of replacing pixel alpha and slicing holes in the border/bars.
+        draw = ImageDraw.Draw(img, "RGBA")
 
-        pad = max(4, int(round(3.5 * s)))
-        pill_r = (h2 - 2 * pad) // 2
+        pad_x = max(4, int(round(3.5 * s)))
+        top_pad = max(4, int(round(3.0 * s)))
+        bot_pad = max(6, int(round(5.0 * s)))
+        body_box = (pad_x, top_pad, w2 - pad_x, h2 - bot_pad)
+        pill_r = (body_box[3] - body_box[1]) // 2
+        border_w = max(2, int(round(1.9 * s)))
+        cy = (body_box[1] + body_box[3]) // 2
 
-        # Multi-layer 3D ambient + contact drop shadow so pill floats crisply over light & dark windows
+        # Layer 1: Multi-layer ambient + contact drop shadow shifted downward (clamped cleanly)
+        sh_far_dy = max(2, int(round(2.2 * s)))
+        sh_near_dy = max(1, int(round(1.0 * s)))
         draw.rounded_rectangle(
-            (pad, pad + max(3, int(round(2.4 * s))), w2 - pad, h2 - pad + max(3, int(round(2.4 * s)))),
+            (
+                body_box[0],
+                min(h2 - 1, body_box[1] + sh_far_dy),
+                body_box[2],
+                min(h2 - 1, body_box[3] + sh_far_dy),
+            ),
             radius=pill_r,
-            fill=(0, 0, 0, 75),
+            fill=(0, 0, 0, 54),
         )
         draw.rounded_rectangle(
-            (pad, pad + max(1, int(round(1.2 * s))), w2 - pad, h2 - pad + max(1, int(round(1.2 * s)))),
+            (
+                body_box[0],
+                min(h2 - 1, body_box[1] + sh_near_dy),
+                body_box[2],
+                min(h2 - 1, body_box[3] + sh_near_dy),
+            ),
             radius=pill_r,
-            fill=(0, 0, 0, 125),
+            fill=(0, 0, 0, 96),
         )
 
         border_color = {
-            "listening": (255, 96, 102, 238),
-            "processing": (96, 148, 255, 238),
-            "success": (52, 214, 155, 238),
-            "error": (255, 104, 104, 242),
-        }.get(self._state, (124, 134, 158, 210))
+            "listening": (255, 96, 102, 246),
+            "live": (74, 188, 255, 248),
+            "processing": (96, 148, 255, 244),
+            "success": (52, 214, 155, 244),
+            "error": (255, 104, 104, 246),
+        }.get(self._state, (124, 134, 158, 216))
 
-        # Raised 3D dark glass capsule body
+        # Layer 2: Opaque dark glass capsule body (border drawn LAST so nothing breaks it)
         draw.rounded_rectangle(
-            (pad, pad, w2 - pad, h2 - pad),
+            body_box,
             radius=pill_r,
-            fill=(16, 19, 28, 248),
-            outline=border_color,
-            width=max(2, int(round(1.8 * s))),
+            fill=(15, 18, 27, 250),
         )
 
-        # Subtle top-edge 3D glass specular highlight band
-        inset_x = pad + pill_r // 2
-        spec_y = pad + max(2, int(round(2.0 * s)))
-        spec_h = max(2, int(round(1.2 * s)))
-        draw.rounded_rectangle(
-            (inset_x, spec_y, w2 - inset_x, spec_y + spec_h),
-            radius=max(1, spec_h // 2),
-            fill=(255, 255, 255, 42),
-        )
+        # Layer 3: Subtle inner top glass sheen strictly inside flat interior cavity
+        spec_left = pad_x + pill_r + max(2, int(round(2.0 * s)))
+        spec_right = w2 - pad_x - pill_r - max(2, int(round(2.0 * s)))
+        spec_y = top_pad + border_w + max(1, int(round(1.0 * s)))
+        spec_h = max(2, int(round(1.4 * s)))
+        if spec_right > spec_left:
+            draw.rounded_rectangle(
+                (spec_left, spec_y, spec_right, spec_y + spec_h),
+                radius=max(1, spec_h // 2),
+                fill=(255, 255, 255, 22),
+            )
 
         self._phase += 0.30
-        cy = h2 // 2
         left_x = int(round(18 * s))
 
-        if self._state == "listening":
+        # Layer 4: State indicators centered on cy
+        if self._state in ("listening", "live"):
+            is_live = self._state == "live"
+            glow_color = (56, 189, 248, 52) if is_live else (255, 92, 98, 52)
+            bar_color = (82, 200, 255, 255) if is_live else (255, 96, 100, 255)
             try:
                 raw_lvl = float(self.get_audio_level())
                 if math.isnan(raw_lvl) or math.isinf(raw_lvl):
@@ -537,29 +563,24 @@ class FloatingPillOverlay:
             weights = [0.58, 0.88, 1.0, 0.82, 0.54]
             bar_w = max(3, int(round(3.6 * s)))
             bar_step = int(round(6.8 * s))
+            glow_pad = max(1, int(round(1.0 * s)))
             for i in range(5):
                 wave_mod = 0.14 * math.sin(self._phase + i * 0.9)
                 target = max(0.18, min(1.0, lvl * weights[i] * 1.28 + wave_mod))
                 self._bars[i] = 0.42 * self._bars[i] + 0.58 * target
                 bh = max(bar_w, int(round((6 + self._bars[i] * 18) * s)))
                 bx = left_x + i * bar_step
-                # Soft glow halo behind each 3D capsule bar
-                glow_pad = max(1, int(round(0.9 * s)))
+                # Soft alpha-composited glow halo behind each solid capsule bar
                 draw.rounded_rectangle(
                     (bx - glow_pad, cy - bh // 2 - glow_pad, bx + bar_w + glow_pad, cy + bh // 2 + glow_pad),
                     radius=(bar_w + glow_pad * 2) // 2,
-                    fill=(255, 92, 96, 62),
+                    fill=glow_color,
                 )
+                # 100% solid vibrant capsule bar (no translucent top dot)
                 draw.rounded_rectangle(
                     (bx, cy - bh // 2, bx + bar_w, cy + bh // 2),
                     radius=bar_w // 2,
-                    fill=(255, 102, 102, 255),
-                )
-                # Specular top dot on bar
-                draw.rounded_rectangle(
-                    (bx, cy - bh // 2, bx + bar_w, cy - bh // 2 + max(2, bar_w)),
-                    radius=bar_w // 2,
-                    fill=(255, 190, 190, 130),
+                    fill=bar_color,
                 )
             text_x = left_x + int(round(41 * s))
         elif self._state == "processing":
@@ -598,6 +619,7 @@ class FloatingPillOverlay:
             draw.line([(cx - off, cy + off), (cx + off, cy - off)], fill=(255, 255, 255, 255), width=lw)
             text_x = left_x + int(round(27 * s))
 
+        # Layer 5: Label text
         label = self._label
         if len(label) > 28:
             label = label[:27] + "…"
@@ -609,6 +631,15 @@ class FloatingPillOverlay:
             font=font,
             fill=(246, 248, 255, 255),
             anchor="lm",
+        )
+
+        # Layer 6: Closed outer perimeter border drawn VERY LAST so nothing breaks it
+        draw.rounded_rectangle(
+            body_box,
+            radius=pill_r,
+            fill=None,
+            outline=border_color,
+            width=border_w,
         )
 
         final_img = img.resize((pill_w, pill_h), Image.Resampling.LANCZOS)
