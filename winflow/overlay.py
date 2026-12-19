@@ -482,29 +482,44 @@ class FloatingPillOverlay:
         draw = ImageDraw.Draw(img)
 
         pad = max(4, int(round(3.5 * s)))
-        shadow_offset = max(2, int(round(1.5 * s)))
+        pill_r = (h2 - 2 * pad) // 2
 
-        # Crisp drop shadow so pill stands out on bright white windows
+        # Multi-layer 3D ambient + contact drop shadow so pill floats crisply over light & dark windows
         draw.rounded_rectangle(
-            (pad, pad + shadow_offset, w2 - pad, h2 - pad + shadow_offset),
-            radius=(h2 - 2 * pad) // 2,
-            fill=(0, 0, 0, 135),
+            (pad, pad + max(3, int(round(2.4 * s))), w2 - pad, h2 - pad + max(3, int(round(2.4 * s)))),
+            radius=pill_r,
+            fill=(0, 0, 0, 75),
+        )
+        draw.rounded_rectangle(
+            (pad, pad + max(1, int(round(1.2 * s))), w2 - pad, h2 - pad + max(1, int(round(1.2 * s)))),
+            radius=pill_r,
+            fill=(0, 0, 0, 125),
         )
 
         border_color = {
-            "listening": (255, 92, 92, 235),
-            "processing": (96, 145, 255, 235),
-            "success": (52, 211, 153, 235),
-            "error": (255, 102, 102, 240),
-        }.get(self._state, (120, 128, 150, 200))
+            "listening": (255, 96, 102, 238),
+            "processing": (96, 148, 255, 238),
+            "success": (52, 214, 155, 238),
+            "error": (255, 104, 104, 242),
+        }.get(self._state, (124, 134, 158, 210))
 
-        # High-contrast obsidian body so pill stands out on dark IDEs too
+        # Raised 3D dark glass capsule body
         draw.rounded_rectangle(
             (pad, pad, w2 - pad, h2 - pad),
-            radius=(h2 - 2 * pad) // 2,
-            fill=(15, 17, 24, 248),
+            radius=pill_r,
+            fill=(16, 19, 28, 248),
             outline=border_color,
             width=max(2, int(round(1.8 * s))),
+        )
+
+        # Subtle top-edge 3D glass specular highlight band
+        inset_x = pad + pill_r // 2
+        spec_y = pad + max(2, int(round(2.0 * s)))
+        spec_h = max(2, int(round(1.2 * s)))
+        draw.rounded_rectangle(
+            (inset_x, spec_y, w2 - inset_x, spec_y + spec_h),
+            radius=max(1, spec_h // 2),
+            fill=(255, 255, 255, 42),
         )
 
         self._phase += 0.30
@@ -528,10 +543,23 @@ class FloatingPillOverlay:
                 self._bars[i] = 0.42 * self._bars[i] + 0.58 * target
                 bh = max(bar_w, int(round((6 + self._bars[i] * 18) * s)))
                 bx = left_x + i * bar_step
+                # Soft glow halo behind each 3D capsule bar
+                glow_pad = max(1, int(round(0.9 * s)))
+                draw.rounded_rectangle(
+                    (bx - glow_pad, cy - bh // 2 - glow_pad, bx + bar_w + glow_pad, cy + bh // 2 + glow_pad),
+                    radius=(bar_w + glow_pad * 2) // 2,
+                    fill=(255, 92, 96, 62),
+                )
                 draw.rounded_rectangle(
                     (bx, cy - bh // 2, bx + bar_w, cy + bh // 2),
                     radius=bar_w // 2,
-                    fill=(255, 96, 96, 255),
+                    fill=(255, 102, 102, 255),
+                )
+                # Specular top dot on bar
+                draw.rounded_rectangle(
+                    (bx, cy - bh // 2, bx + bar_w, cy - bh // 2 + max(2, bar_w)),
+                    radius=bar_w // 2,
+                    fill=(255, 190, 190, 130),
                 )
             text_x = left_x + int(round(41 * s))
         elif self._state == "processing":

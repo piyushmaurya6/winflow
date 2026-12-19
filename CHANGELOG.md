@@ -2,6 +2,13 @@
 
 All notable changes to **WinFlow** are documented in this file.
 
+## [1.5.0] - 2026-12-19
+
+### Added
+- **Offline Model Manager (`winflow/models.py` + `Models` Tab)**: Download and delete offline `faster-whisper` models (`Tiny`, `Base`, `Small`, `Large` / `distil-large-v3`) directly inside the app with exact disk-usage reporting, live download progress bars, per-model **`Delete`**, and one-click **`Delete All`** to reclaim gigabytes of disk space.
+- **Safe Model Unload IPC**: Deleting a model signals the background tray daemon to unload any active CTranslate2 memory-mapped handle first, clears `.locks`, and ensures deleted models are never silently re-downloaded during background preload.
+- **Tactile 3D Hardware UI & Glassmorphic Pill (`winflow/settings_ui.py`, `winflow/overlay.py`)**: Upgraded buttons, switches, keycaps, cards, segmented tracks, and the floating speaking pill with crisp 3D bevels, physical press-depth feedback, subtle pointer-tracking specular sheen, an extruded tilting brand emblem, and glowing capsule waveform bars.
+
 ## [1.4.1] - 2026-11-22
 
 ### Fixed

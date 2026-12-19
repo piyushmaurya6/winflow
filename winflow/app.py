@@ -28,6 +28,7 @@ from .overlay import FloatingPillOverlay, enable_per_monitor_dpi
 from .settings_ui import (
     CHECK_UPDATE_EVENT_NAME,
     SHUTDOWN_EVENT_NAME,
+    UNLOAD_MODEL_EVENT_NAME,
     SettingsWindowController,
     kernel32,
     signal_named_event,
@@ -102,6 +103,7 @@ class WinFlowApp:
         self._mutex_handle = None
         self._shutdown_event = None
         self._check_update_event = None
+        self._unload_model_event = None
         self.updater = UpdateManager(
             on_update_ready=self._handle_update_ready,
             on_status_toast=lambda msg, is_err: self.overlay.show_toast(msg, is_error=is_err, duration_s=1.4),
@@ -119,15 +121,21 @@ class WinFlowApp:
     def _start_shutdown_watcher(self) -> None:
         self._shutdown_event = kernel32.CreateEventW(None, True, False, SHUTDOWN_EVENT_NAME)
         self._check_update_event = kernel32.CreateEventW(None, False, False, CHECK_UPDATE_EVENT_NAME)
+        self._unload_model_event = kernel32.CreateEventW(None, False, False, UNLOAD_MODEL_EVENT_NAME)
 
         def _watch() -> None:
             while self._shutdown_event:
-                if kernel32.WaitForSingleObject(self._shutdown_event, 250) == 0:
+                if kernel32.WaitForSingleObject(self._shutdown_event, 200) == 0:
                     self.shutdown()
                     break
                 if (
+                    self._unload_model_event
+                    and kernel32.WaitForSingleObject(self._unload_model_event, 0) == 0
+                ):
+                    self.engine.unload_local_model()
+                if (
                     self._check_update_event
-                    and kernel32.WaitForSingleObject(self._check_update_event, 250) == 0
+                    and kernel32.WaitForSingleObject(self._check_update_event, 200) == 0
                 ):
                     if self.config_mgr.data.auto_check_updates:
                         self.updater.check_for_updates_async(manual=False)
@@ -532,8 +540,12 @@ class WinFlowApp:
                 lambda icon, item: self._copy_last_dictation(),
             ),
             pystray.MenuItem(
+                "Offline Models",
+                lambda icon, item: self.settings_ui.open_settings(1),
+            ),
+            pystray.MenuItem(
                 "History",
-                lambda icon, item: self.settings_ui.open_settings(2),
+                lambda icon, item: self.settings_ui.open_settings(3),
             ),
             pystray.MenuItem(
                 "Launch at Startup",
@@ -588,6 +600,9 @@ class WinFlowApp:
         return 0
 
     def shutdown(self) -> None:
+        if self._unload_model_event:
+            kernel32.CloseHandle(self._unload_model_event)
+            self._unload_model_event = None
         if self._check_update_event:
             kernel32.CloseHandle(self._check_update_event)
             self._check_update_event = None

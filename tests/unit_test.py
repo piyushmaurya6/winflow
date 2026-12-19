@@ -446,6 +446,113 @@ def test_bluetooth_hotplug_and_mic_resampling() -> None:
         wa._LAST_PA_FINGERPRINT = orig_last
 
 
+def test_offline_model_manager_download_and_delete() -> None:
+    from unittest.mock import patch
+    from winflow.config import AppConfig
+    from winflow.engine import SpeechEngine
+    from winflow.models import (
+        OFFLINE_MODEL_SPECS,
+        OfflineModelManager,
+        get_model_cache_dir,
+        get_model_lock_dir,
+        is_model_downloaded,
+    )
+
+    with tempfile.TemporaryDirectory() as td:
+        m_root = Path(td) / "models"
+        m_root.mkdir(parents=True, exist_ok=True)
+
+        # Canonical mapping check including distil-large-v3
+        assert get_model_cache_dir("distil-large-v3", m_root).name == (
+            "models--Systran--faster-distil-whisper-large-v3"
+        )
+
+        unloaded: list[bool] = []
+        mgr = OfflineModelManager(
+            models_dir=m_root,
+            on_unload_requested=lambda: unloaded.append(True),
+        )
+
+        # Initially empty
+        snap0 = mgr.get_models_snapshot(active_model_id="base")
+        assert snap0["downloaded_count"] == 0
+        assert snap0["total_bytes"] == 0
+        assert len(snap0["models"]) == len(OFFLINE_MODEL_SPECS)
+
+        # Fake snapshot_download writing model.bin + .locks folder
+        def _fake_snapshot(repo_id: str, cache_dir: str, allow_patterns=None) -> str:
+            folder_name = "models--" + repo_id.replace("/", "--")
+            snap_dir = Path(cache_dir) / folder_name / "snapshots" / "abc123"
+            snap_dir.mkdir(parents=True, exist_ok=True)
+            (snap_dir / "model.bin").write_bytes(b"X" * 2048)
+            lock_dir = Path(cache_dir) / ".locks" / folder_name
+            lock_dir.mkdir(parents=True, exist_ok=True)
+            (lock_dir / "model.bin.lock").write_bytes(b"")
+            return str(snap_dir)
+
+        with patch("huggingface_hub.snapshot_download", side_effect=_fake_snapshot):
+            res = mgr.start_download("tiny")
+            assert res["ok"] is True
+            for _ in range(40):
+                if is_model_downloaded("tiny", m_root):
+                    break
+                time.sleep(0.05)
+            # Wait for worker thread to clear active flag
+            for _ in range(20):
+                st = mgr.get_models_snapshot("tiny")
+                tiny_entry = next(m for m in st["models"] if m["id"] == "tiny")
+                if not tiny_entry["downloading"]:
+                    break
+                time.sleep(0.05)
+
+            snap1 = mgr.get_models_snapshot(active_model_id="tiny")
+            tiny = next(m for m in snap1["models"] if m["id"] == "tiny")
+            assert tiny["downloaded"] is True
+            assert tiny["size_bytes"] == 2048
+            assert snap1["downloaded_count"] == 1
+            assert snap1["total_bytes"] == 2048
+
+            # Delete single model -> triggers unload + deletes cache dir & lock dir
+            del_res = mgr.delete_model("tiny")
+            assert del_res["ok"] is True
+            assert del_res["freed_bytes"] == 2048
+            assert len(unloaded) >= 1
+            assert not is_model_downloaded("tiny", m_root)
+            assert not get_model_cache_dir("tiny", m_root).exists()
+            assert not get_model_lock_dir("tiny", m_root).exists()
+
+            # Download two models then delete_all_models()
+            mgr.start_download("base")
+            mgr.start_download("distil-large-v3")
+            for _ in range(50):
+                st = mgr.get_models_snapshot("base")
+                if st["downloaded_count"] == 2 and all(not m["downloading"] for m in st["models"]):
+                    break
+                time.sleep(0.05)
+            snap2 = mgr.get_models_snapshot(active_model_id="distil-large-v3")
+            assert snap2["downloaded_count"] == 2
+            assert snap2["total_bytes"] == 4096
+
+            del_all = mgr.delete_all_models()
+            assert del_all["ok"] is True
+            assert del_all["freed_bytes"] == 4096
+            assert mgr.get_models_snapshot("base")["total_bytes"] == 0
+
+        # Ensure SpeechEngine NEVER silently re-downloads a deleted model when silent=True
+        eng = SpeechEngine()
+        try:
+            with patch("winflow.engine.MODELS_DIR", m_root):
+                with patch("faster_whisper.WhisperModel") as mock_wm:
+                    loaded = eng._get_or_load_local_model(
+                        AppConfig(engine_mode="local", local_model_size="tiny"),
+                        silent=True,
+                    )
+                    assert loaded is None
+                    assert mock_wm.call_count == 0
+        finally:
+            eng.close()
+
+
 if __name__ == "__main__":
     test_win32_struct_sizes()
     test_minimal_ui_has_no_overexplanation_or_examples()
@@ -455,4 +562,5 @@ if __name__ == "__main__":
     test_overlay_topmost_z_order_and_self_healing()
     test_auto_updater_github_check_and_download()
     test_bluetooth_hotplug_and_mic_resampling()
+    test_offline_model_manager_download_and_delete()
     print("All CI unit tests passed!")

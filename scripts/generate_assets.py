@@ -188,7 +188,7 @@ def build_hero_banner() -> None:
     base.alpha_composite(logo, (72, 68))
     d.text((172, 92), "WinFlow", font=load_font(44, bold=True), fill=(246, 248, 255, 255), anchor="lm")
     d.rounded_rectangle((366, 76, 456, 108), radius=16, fill=(32, 48, 92, 240), outline=(92, 138, 255, 190), width=1)
-    d.text((411, 92), "v1.4.0", font=load_font(14, bold=True, mono=True), fill=(158, 192, 255, 255), anchor="mm")
+    d.text((411, 92), "v1.5.0", font=load_font(14, bold=True, mono=True), fill=(158, 192, 255, 255), anchor="mm")
 
     d.text((76, 188), "AI Voice Dictation", font=load_font(48, bold=True), fill=(248, 250, 255, 255))
     d.text((76, 246), "for Windows 10 & 11.", font=load_font(48, bold=True), fill=(116, 162, 255, 255))
@@ -392,32 +392,52 @@ def capture_settings_tabs() -> None:
         )
 
         win_title = "WinFlow"
-        api = _SettingsJsApi(cm, initial_tab=0)
+        demo_models_dir = Path(td) / "demo_models"
+        # Populate realistic cached demo models (Tiny + Base) so the Models tab screenshot shows Download/Active/Delete states
+        for repo_dir, size_bytes in [
+            ("models--Systran--faster-whisper-tiny", 78_200_000),
+            ("models--Systran--faster-whisper-base", 147_900_000),
+        ]:
+            snap = demo_models_dir / repo_dir / "snapshots" / "demo"
+            snap.mkdir(parents=True, exist_ok=True)
+            with (snap / "model.bin").open("wb") as mf:
+                mf.seek(size_bytes - 1)
+                mf.write(b"\x00")
+
+        api = _SettingsJsApi(cm, initial_tab=0, models_dir=demo_models_dir)
         window = webview.create_window(
             win_title,
             html=MINIMALIST_HTML,
             js_api=api,
-            width=500,
-            height=636,
+            width=520,
+            height=684,
             background_color="#0A0B0E",
         )
 
         tab_files = [
             (0, "settings-engine.png"),
-            (1, "settings-cleanup.png"),
-            (2, "settings-history.png"),
+            (1, "settings-models.png"),
+            (2, "settings-cleanup.png"),
+            (3, "settings-history.png"),
         ]
 
         def _capture_worker() -> None:
             try:
                 _apply_dark_dwm_and_icon(win_title)
+                for _ in range(30):
+                    ready = window.evaluate_js(
+                        "Boolean(document.getElementById('btnApplyKey') && document.getElementById('btnSaveAll') && document.getElementById('btnApplyKey').getBoundingClientRect().width > 40)"
+                    )
+                    if ready:
+                        break
+                    time.sleep(0.15)
                 time.sleep(0.95)
                 hwnd = ctypes.windll.user32.FindWindowW(None, win_title)
                 assert hwnd, "Could not find WebView2 HWND!"
 
                 for idx, fname in tab_files:
                     window.evaluate_js(f"switchTab({idx}, true);")
-                    time.sleep(0.45)
+                    time.sleep(0.55)
                     shot = _capture_hwnd_rgb(hwnd)
                     framed = Image.new("RGB", (shot.width + 48, shot.height + 48), (11, 13, 18))
                     framed.paste(shot, (24, 24))

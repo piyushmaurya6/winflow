@@ -24,6 +24,7 @@ from .cleaner import (
     transliterate_devanagari_to_hinglish,
 )
 from .config import MODELS_DIR, PROVIDER_SPECS, AppConfig
+from .models import is_model_downloaded
 
 
 def _is_cuda12_runtime_available() -> bool:
@@ -196,12 +197,19 @@ class SpeechEngine:
                 return self._whisper_model
 
             MODELS_DIR.mkdir(parents=True, exist_ok=True)
-            if not silent:
-                self._emit_status(f"Loading {cfg.local_model_size}…")
-
             cpu_threads = max(2, min(6, (os.cpu_count() or 4) - 1))
-            cached_dir = MODELS_DIR / f"models--Systran--faster-whisper-{cfg.local_model_size}"
-            has_local_cache = cached_dir.exists() and any(cached_dir.rglob("model.bin"))
+            has_local_cache = is_model_downloaded(cfg.local_model_size, MODELS_DIR)
+
+            # Never silently re-download deleted models during background preload
+            if silent and not has_local_cache:
+                return None
+
+            if not silent:
+                self._emit_status(
+                    f"Loading {cfg.local_model_size}…"
+                    if has_local_cache
+                    else f"Downloading {cfg.local_model_size}…"
+                )
 
             kwargs: dict = {
                 "device": actual_device,
@@ -296,6 +304,8 @@ class SpeechEngine:
 
     def _transcribe_local_raw(self, samples: np.ndarray, cfg: AppConfig) -> str:
         model = self._get_or_load_local_model(cfg, silent=False)
+        if model is None:
+            raise RuntimeError("Offline model unavailable")
         self._emit_status("Transcribing…")
 
         lang = self._whisper_lang_param(cfg.language)

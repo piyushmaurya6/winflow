@@ -220,8 +220,8 @@ def test_2_cloud_hinglish_and_minimal_ui() -> None:
             "WinFlow UI SelfTest",
             html=MINIMALIST_HTML,
             js_api=api,
-            width=500,
-            height=540,
+            width=520,
+            height=684,
             background_color="#0A0B0E",
         )
 
@@ -261,9 +261,13 @@ def test_2_cloud_hinglish_and_minimal_ui() -> None:
                 ui_results["custom_visible"] = win.evaluate_js("document.getElementById('customEndpointRow').classList.contains('visible')")
                 ui_results["prov_count"] = win.evaluate_js("document.querySelectorAll('[data-prov]').length")
                 ui_results["lang_active"] = win.evaluate_js("document.querySelector('[data-lang=\"hinglish\"]').classList.contains('active')")
-                win.evaluate_js("switchTab(1); uiTone('press'); switchTab(2);")
+                win.evaluate_js("switchTab(1);")
+                time.sleep(0.25)
+                ui_results["models_pane"] = win.evaluate_js("document.getElementById('pane-1').classList.contains('active')")
+                ui_results["model_rows"] = win.evaluate_js("document.querySelectorAll('#modelsList .model-row').length")
+                win.evaluate_js("switchTab(2); uiTone('press'); switchTab(3);")
                 time.sleep(0.2)
-                ui_results["active_pane"] = win.evaluate_js("document.getElementById('pane-2').classList.contains('active')")
+                ui_results["active_pane"] = win.evaluate_js("document.getElementById('pane-3').classList.contains('active')")
             finally:
                 win.destroy()
 
@@ -276,6 +280,8 @@ def test_2_cloud_hinglish_and_minimal_ui() -> None:
         assert ui_results["bounds"]["saveAllVisible"] is True
         assert ui_results["pasted_len"] == len(cm.data.groq_api_key.strip())
         assert "ok" in ui_results["feedback_cls"]
+        assert ui_results["models_pane"] is True
+        assert ui_results["model_rows"] == 4
         assert ui_results["active_pane"] is True
         assert ui_results["prov_count"] == 8
         assert ui_results["custom_visible"] is True

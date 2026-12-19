@@ -63,6 +63,8 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 
 ## ✨ Features
 
+- **Offline Model Manager (Download & Delete)** — Manage local `faster-whisper` models (`Tiny`, `Base`, `Small`, `Large`) directly in the **`Models`** tab with exact storage usage, live progress bars, and one-click **`Delete` / `Delete All`** to free disk space.
+- **Tactile 3D Native App UI** — Machined dark 3D interface with beveled push-buttons, sound feedback, pointer-tracking card sheen, and a glassmorphic floating waveform pill.
 - **Automatic GitHub Updates** — Checks GitHub for new releases automatically whenever WinFlow opens, downloads and SHA-256-verifies the update in the background, and prompts you to update and restart in one click.
 - **Standalone Native `.exe` App & Installer** — Self-contained 64-bit `WinFlow-Setup.exe` and `WinFlow.exe` licensed by **Piyush Maurya**, with clean Desktop/Start Menu shortcuts and Windows Installed Apps (`Uninstall-WinFlow.exe`) support.
 - **Simple, Clean Native App UI** — Minimalist dark Windows 11 interface with tactile button sounds, zero clutter, and instant `Paste` + `Apply` API key setup.
@@ -86,16 +88,21 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
       <p align="center"><sub><b>Engine, Language & Provider</b></sub></p>
     </td>
     <td width="50%">
+      <img src="docs/images/settings-models.png" alt="Offline Models Tab" width="100%" />
+      <p align="center"><sub><b>Offline Models (Download & Delete)</b></sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
       <img src="docs/images/settings-cleanup.png" alt="Settings Tab" width="100%" />
       <p align="center"><sub><b>Settings & Shortcut</b></sub></p>
     </td>
+    <td width="50%">
+      <img src="docs/images/settings-history.png" alt="History Tab" width="100%" />
+      <p align="center"><sub><b>Dictation History</b></sub></p>
+    </td>
   </tr>
 </table>
-
-<div align="center">
-  <img src="docs/images/settings-history.png" alt="History Tab" width="52%" />
-  <p><sub><b>Dictation History</b></sub></p>
-</div>
 
 ---
 
