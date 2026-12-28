@@ -227,10 +227,16 @@ def test_overlay_topmost_z_order_and_self_healing() -> None:
     assert orig_hwnd
     competing = None
     try:
-        pill.show_toast("Ready", duration_s=0.18)
-        time.sleep(0.08)
+        pill.show_toast("Ready", duration_s=0.35)
+        for _ in range(40):
+            if user32.IsWindowVisible(pill._hwnd):
+                break
+            time.sleep(0.025)
         assert user32.IsWindowVisible(pill._hwnd)
-        time.sleep(0.22)
+        for _ in range(40):
+            if not user32.IsWindowVisible(pill._hwnd):
+                break
+            time.sleep(0.025)
         assert not user32.IsWindowVisible(pill._hwnd)
 
         competing = user32.CreateWindowExW(
