@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import ctypes
 import gc
+import logging
 import os
 import threading
 import time
@@ -24,16 +25,15 @@ from .cleaner import (
     transliterate_devanagari_to_hinglish,
 )
 from .config import MODELS_DIR, PROVIDER_SPECS, AppConfig
+from .gpu import (
+    detect_cuda12_runtime,
+    get_ordered_hardware_gpus,
+    is_dml_provider_available,
+    patch_onnx_for_directml,
+)
 from .models import OFFLINE_MODEL_SPECS, get_model_snapshot_dir, is_model_downloaded
 
-
-def _is_cuda12_runtime_available() -> bool:
-    """Verify CUDA 12 cuBLAS DLL is actually loadable BEFORE creating a CTranslate2 CUDA model."""
-    try:
-        ctypes.WinDLL("cublas64_12.dll")
-        return True
-    except OSError:
-        return False
+log = logging.getLogger("winflow.engine")
 
 
 OPENAI_COMPAT_PROVIDER_CONFIGS: dict[str, dict[str, Any]] = {
@@ -104,7 +104,7 @@ class SpeechEngine:
         self._parakeet_model = None
         self._loaded_parakeet_key: str | None = None
         self._active_device_label: str = "CPU"
-        self._cuda_ok = _is_cuda12_runtime_available()
+        self._cuda_ok = detect_cuda12_runtime()
         self._discovered_model_cache: dict[str, tuple[str, str]] = {}
         self._http = httpx.Client(
             timeout=httpx.Timeout(10.0, connect=4.0),
@@ -215,7 +215,7 @@ class SpeechEngine:
         threading.Thread(target=_bg, name="WinFlow-ModelPreload", daemon=True).start()
 
     def _resolve_device(self, requested: str) -> str:
-        if requested in ("auto", "cuda") and self._cuda_ok:
+        if requested in ("auto", "gpu", "cuda") and self._cuda_ok:
             return "cuda"
         return "cpu"
 
@@ -224,10 +224,11 @@ class SpeechEngine:
         if spec is None:
             raise RuntimeError("Parakeet model unavailable")
 
+        target_key = (cfg.local_model_size, cfg.local_device)
         with self._local_lock:
             if (
                 self._parakeet_model is not None
-                and self._loaded_parakeet_key == cfg.local_model_size
+                and self._loaded_parakeet_key == target_key
             ):
                 return self._parakeet_model
 
@@ -263,6 +264,49 @@ class SpeechEngine:
             import onnx_asr
             import onnxruntime as ort
 
+            # Strict GPU-first priority: Dedicated GPU (dGPU) -> Integrated GPU (iGPU) -> CPU last resort
+            if cfg.local_device != "cpu" and is_dml_provider_available():
+                patch_onnx_for_directml(snap_dir)
+                hw_gpus = get_ordered_hardware_gpus()
+                for gpu in hw_gpus:
+                    try:
+                        sess_opts = ort.SessionOptions()
+                        sess_opts.enable_mem_pattern = False
+                        sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                        model = onnx_asr.load_model(
+                            "nemo-conformer-tdt",
+                            path=snap_dir,
+                            quantization="int8",
+                            sess_options=sess_opts,
+                            providers=[
+                                ("DmlExecutionProvider", {"device_id": gpu.device_id}),
+                                "CPUExecutionProvider",
+                            ],
+                            preprocessor_config={"providers": ["CPUExecutionProvider"]},
+                        )
+                        # Verify actual graph execution on this GPU adapter before committing
+                        model.recognize(np.zeros(3200, dtype=np.float32), sample_rate=16000)
+                        badge = "dGPU" if gpu.tier == "dedicated" else "iGPU"
+                        self._parakeet_model = model
+                        self._loaded_parakeet_key = target_key
+                        self._active_device_label = badge
+                        log.info(
+                            "Loaded Parakeet TDT v3 on %s device_id=%d (%s)",
+                            badge,
+                            gpu.device_id,
+                            gpu.name,
+                        )
+                        return model
+                    except Exception as exc:
+                        log.warning(
+                            "DirectML init failed on %s device_id=%d (%s): %s — trying next adapter",
+                            gpu.tier,
+                            gpu.device_id,
+                            gpu.name,
+                            exc,
+                        )
+
+            # CPU fallback (ONLY if user forced CPU, no hardware GPU exists, or all GPUs failed)
             cpu_threads = max(2, min(6, (os.cpu_count() or 4) - 1))
             sess_opts = ort.SessionOptions()
             sess_opts.intra_op_num_threads = cpu_threads
@@ -275,8 +319,9 @@ class SpeechEngine:
                 providers=["CPUExecutionProvider"],
             )
             self._parakeet_model = model
-            self._loaded_parakeet_key = cfg.local_model_size
+            self._loaded_parakeet_key = target_key
             self._active_device_label = "CPU"
+            log.info("Loaded Parakeet TDT v3 on CPU fallback")
             return model
 
     def _get_or_load_local_model(self, cfg: AppConfig, silent: bool = False):
@@ -323,7 +368,7 @@ class SpeechEngine:
 
             self._whisper_model = model
             self._loaded_model_key = target_key
-            self._active_device_label = "GPU" if actual_device == "cuda" else "CPU"
+            self._active_device_label = "dGPU" if actual_device == "cuda" else "CPU"
             return model
 
     @staticmethod

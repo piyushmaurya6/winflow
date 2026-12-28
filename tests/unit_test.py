@@ -806,6 +806,7 @@ def test_parakeet_tdt_v3_offline_manager_and_engine() -> None:
         try:
             with (
                 patch("winflow.engine.MODELS_DIR", m_root),
+                patch("winflow.engine.is_dml_provider_available", return_value=False),
                 patch("onnx_asr.load_model", return_value=fake_asr) as mock_load,
             ):
                 samples = np.zeros(16000, dtype=np.float32)
@@ -854,6 +855,120 @@ def test_parakeet_tdt_v3_offline_manager_and_engine() -> None:
             eng2.close()
 
 
+def test_gpu_priority_selection_and_directml_routing() -> None:
+    from unittest.mock import MagicMock, patch
+    import numpy as np
+    import onnxruntime as ort
+    from winflow.config import AppConfig
+    from winflow.engine import SpeechEngine
+    from winflow.gpu import (
+        GpuAdapter,
+        get_accelerator_summary,
+        get_ordered_hardware_gpus,
+        patch_onnx_for_directml,
+        select_priority_gpu,
+        short_gpu_name,
+    )
+
+    # 0. Verify byte-preserving ONNX DirectML allowzero=1 -> 0 patcher (idempotent)
+    with tempfile.TemporaryDirectory() as ptd:
+        p_dir = Path(ptd)
+        fake_onnx = p_dir / "encoder-model.int8.onnx"
+        orig_bytes = b"HEAD\x0a\x09allowzero\x18\x01\xa0\x01\x02TAIL"
+        fake_onnx.write_bytes(orig_bytes)
+        assert patch_onnx_for_directml(p_dir) == 1
+        patched_bytes = fake_onnx.read_bytes()
+        assert len(patched_bytes) == len(orig_bytes)
+        assert patched_bytes == b"HEAD\x0a\x09allowzero\x18\x00\xa0\x01\x02TAIL"
+        assert (p_dir / ".dml_allowzero_patched").exists()
+        assert patch_onnx_for_directml(p_dir) == 0
+
+    igpu = GpuAdapter(0, "AMD Radeon(TM) Graphics", 0x1002, 496, 3759, "integrated")
+    dgpu_4g = GpuAdapter(1, "NVIDIA GeForce RTX 3050 Laptop GPU", 0x10DE, 3962, 3759, "dedicated")
+    dgpu_12g = GpuAdapter(2, "NVIDIA GeForce RTX 4070", 0x10DE, 12288, 3759, "dedicated")
+    sw = GpuAdapter(3, "Microsoft Basic Render Driver", 0x1414, 0, 3759, "software")
+
+    # 1. Dedicated + Integrated + Software -> picks Dedicated first, Integrated second, ignores Software
+    ordered = get_ordered_hardware_gpus([igpu, dgpu_4g, sw])
+    assert [g.device_id for g in ordered] == [1, 0]
+    assert select_priority_gpu([igpu, dgpu_4g, sw]).device_id == 1
+
+    # 2. Integrated + Software (no Dedicated) -> picks Integrated first, ignores Software
+    assert select_priority_gpu([igpu, sw]).device_id == 0
+    assert get_accelerator_summary("auto", [igpu, sw])["badge"] == "iGPU"
+
+    # 3. Software-only (CPU-only machine) -> None -> CPU fallback
+    assert select_priority_gpu([sw]) is None
+    assert get_accelerator_summary("auto", [sw])["badge"] == "CPU"
+
+    # 4. Dual Dedicated (4 GB vs 12 GB) -> picks 12 GB first
+    assert [g.device_id for g in get_ordered_hardware_gpus([dgpu_4g, dgpu_12g, igpu, sw])] == [2, 1, 0]
+    assert short_gpu_name(dgpu_4g.name) == "RTX 3050"
+    assert short_gpu_name(igpu.name) == "Radeon"
+    assert 'id="gpuAccelBadge"' in MINIMALIST_HTML
+    assert 'data-dev="auto"' in MINIMALIST_HTML
+
+    # 5. SpeechEngine tries dGPU DirectML first, falls back to iGPU if dGPU fails, CPU only last
+    with tempfile.TemporaryDirectory() as td:
+        m_root = Path(td) / "models"
+        snap = m_root / "models--istupakov--parakeet-tdt-0.6b-v3-onnx" / "snapshots" / "rev1"
+        snap.mkdir(parents=True, exist_ok=True)
+        for fname in ("config.json", "vocab.txt", "nemo128.onnx", "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx"):
+            (snap / fname).write_bytes(b"X" * 16)
+
+        calls: list[dict] = []
+        igpu_model = MagicMock()
+        igpu_model.recognize.return_value = "hello from igpu"
+
+        def _load_side_effect(*args, **kwargs):
+            calls.append(kwargs)
+            prov = kwargs["providers"][0]
+            if isinstance(prov, tuple) and prov[1].get("device_id") == 1:
+                raise RuntimeError("Simulated dGPU init error")
+            return igpu_model
+
+        eng = SpeechEngine()
+        try:
+            with (
+                patch("winflow.engine.MODELS_DIR", m_root),
+                patch("winflow.engine.is_dml_provider_available", return_value=True),
+                patch("winflow.engine.get_ordered_hardware_gpus", return_value=[dgpu_4g, igpu]),
+                patch("onnx_asr.load_model", side_effect=_load_side_effect),
+            ):
+                cfg = AppConfig(engine_mode="local", local_model_size="parakeet-tdt-0.6b-v3", local_device="auto")
+                res = eng.process_audio(np.zeros(16000, dtype=np.float32), b"", cfg)
+                assert len(calls) == 2
+                # Verify dGPU tried FIRST with DirectML-safe SessionOptions and CPU preprocessor
+                assert calls[0]["providers"][0] == ("DmlExecutionProvider", {"device_id": 1})
+                assert calls[0]["sess_options"].enable_mem_pattern is False
+                assert calls[0]["sess_options"].execution_mode == ort.ExecutionMode.ORT_SEQUENTIAL
+                assert calls[0]["preprocessor_config"] == {"providers": ["CPUExecutionProvider"]}
+                # Verify iGPU tried SECOND and succeeded
+                assert calls[1]["providers"][0] == ("DmlExecutionProvider", {"device_id": 0})
+                assert res.mode_used == "Local (Parakeet v3/iGPU)"
+        finally:
+            eng.close()
+
+        # Verify explicit CPU mode skips DirectML completely
+        cpu_calls: list[dict] = []
+        cpu_model = MagicMock()
+        cpu_model.recognize.return_value = "hello from cpu"
+        eng_cpu = SpeechEngine()
+        try:
+            with (
+                patch("winflow.engine.MODELS_DIR", m_root),
+                patch("winflow.engine.is_dml_provider_available", return_value=True),
+                patch("winflow.engine.get_ordered_hardware_gpus", return_value=[dgpu_4g, igpu]),
+                patch("onnx_asr.load_model", side_effect=lambda *a, **kw: (cpu_calls.append(kw), cpu_model)[1]),
+            ):
+                cfg_cpu = AppConfig(engine_mode="local", local_model_size="parakeet-tdt-0.6b-v3", local_device="cpu")
+                res_cpu = eng_cpu.process_audio(np.zeros(16000, dtype=np.float32), b"", cfg_cpu)
+                assert cpu_calls[0]["providers"] == ["CPUExecutionProvider"]
+                assert res_cpu.mode_used == "Local (Parakeet v3/CPU)"
+        finally:
+            eng_cpu.close()
+
+
 if __name__ == "__main__":
     test_win32_struct_sizes()
     test_minimal_ui_has_no_overexplanation_or_examples()
@@ -868,4 +983,5 @@ if __name__ == "__main__":
     test_bluetooth_hotplug_and_mic_resampling()
     test_offline_model_manager_download_and_delete()
     test_parakeet_tdt_v3_offline_manager_and_engine()
+    test_gpu_priority_selection_and_directml_routing()
     print("All CI unit tests passed!")
