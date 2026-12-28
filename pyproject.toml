@@ -1,6 +1,6 @@
 [project]
 name = "winflow"
-version = "1.6.0"
+version = "1.7.0"
 description = "Fast AI Voice Dictation for Windows 10/11 (Alt+X)"
 authors = [{ name = "Piyush Maurya" }]
 license = { text = "MIT" }
@@ -9,6 +9,7 @@ dependencies = [
     "faster-whisper>=1.1.0",
     "httpx>=0.27.0",
     "numpy>=1.26.0",
+    "onnx-asr>=0.10.0",
     "pillow>=10.4.0",
     "pystray>=0.19.5",
     "pywebview>=5.0.0",

@@ -281,7 +281,7 @@ def test_2_cloud_hinglish_and_minimal_ui() -> None:
         assert ui_results["pasted_len"] == len(cm.data.groq_api_key.strip())
         assert "ok" in ui_results["feedback_cls"]
         assert ui_results["models_pane"] is True
-        assert ui_results["model_rows"] == 4
+        assert ui_results["model_rows"] == 5
         assert ui_results["active_pane"] is True
         assert ui_results["prov_count"] == 8
         assert ui_results["custom_visible"] is True
@@ -465,4 +465,4 @@ if __name__ == "__main__":
     test_2_cloud_hinglish_and_minimal_ui()
     test_4_gemini_live_streaming()
     test_3_standalone_installer_and_compiled_exe_and_defender()
-    print("\n=== ALL v1.6.0 TESTS PASSED 100%! ===")
+    print("\n=== ALL v1.7.0 TESTS PASSED 100%! ===")

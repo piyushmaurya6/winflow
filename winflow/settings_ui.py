@@ -1186,17 +1186,16 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="card">
-        <div class="row" style="padding:0">
-          <div style="display:flex;align-items:center;gap:8px">
-            <span class="row-title">Offline Model</span>
-            <button class="text-link" onclick="switchTab(1)">Manage →</button>
-          </div>
-          <div class="pill-group">
-            <button class="pill-opt" data-model="tiny" onclick="setLocalModel('tiny')">Tiny</button>
-            <button class="pill-opt" data-model="base" onclick="setLocalModel('base')">Base</button>
-            <button class="pill-opt" data-model="small" onclick="setLocalModel('small')">Small</button>
-            <button class="pill-opt" data-model="distil-large-v3" onclick="setLocalModel('distil-large-v3')">Large</button>
-          </div>
+        <div class="card-head">
+          <span class="row-title">Offline Model</span>
+          <button class="text-link" onclick="switchTab(1)">Manage →</button>
+        </div>
+        <div class="pill-group" style="display:grid;grid-template-columns:repeat(5,1fr);width:100%">
+          <button class="pill-opt" data-model="tiny" onclick="setLocalModel('tiny')">Tiny</button>
+          <button class="pill-opt" data-model="base" onclick="setLocalModel('base')">Base</button>
+          <button class="pill-opt" data-model="small" onclick="setLocalModel('small')">Small</button>
+          <button class="pill-opt" data-model="distil-large-v3" onclick="setLocalModel('distil-large-v3')">Large</button>
+          <button class="pill-opt" data-model="parakeet-tdt-0.6b-v3" onclick="setLocalModel('parakeet-tdt-0.6b-v3')">Parakeet</button>
         </div>
       </div>
     </section>
@@ -1300,7 +1299,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     <div class="kbd-hint">
       <kbd>Alt</kbd> + <kbd>X</kbd>
       <span style="opacity:0.35;margin:0 2px">•</span>
-      <span id="appVerLabel">v1.6.0</span>
+      <span id="appVerLabel">v1.7.0</span>
       <button class="text-link" id="btnCheckUpdate" style="margin-left:3px" onclick="handleUpdateClick()">Check Update</button>
     </div>
     <button class="btn-primary" id="btnSaveAll" style="height:33px;padding:0 17px" onclick="saveAllSettings(true)">Save</button>
@@ -1344,7 +1343,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     input_device: null,
     input_device_name: "",
     startup: false,
-    version: "1.6.0",
+    version: "1.7.0",
     ready_update: null,
     models_info: null,
     history: []
@@ -1541,7 +1540,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     document.getElementById("swStartup").classList.toggle("on", !!state.startup);
     document.getElementById("swAutoUpdate").classList.toggle("on", state.auto_check_updates !== false);
 
-    document.getElementById("appVerLabel").textContent = `v${state.version || "1.6.0"}`;
+    document.getElementById("appVerLabel").textContent = `v${state.version || "1.7.0"}`;
     const upBtn = document.getElementById("btnCheckUpdate");
     if (state.ready_update && state.ready_update.tag_name) {
       upBtn.textContent = `Update ${state.ready_update.tag_name}`;

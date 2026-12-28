@@ -727,6 +727,127 @@ def test_unicode_sendinput_builder_and_audio_pcm_callback() -> None:
         assert "selectEngineMode('live')" in MINIMALIST_HTML
 
 
+def test_parakeet_tdt_v3_offline_manager_and_engine() -> None:
+    from unittest.mock import MagicMock, patch
+    import numpy as np
+    from winflow.config import AppConfig
+    from winflow.engine import SpeechEngine
+    from winflow.models import (
+        OFFLINE_MODEL_SPECS,
+        OfflineModelManager,
+        get_model_cache_dir,
+        get_model_snapshot_dir,
+        is_model_downloaded,
+    )
+
+    spec = OFFLINE_MODEL_SPECS["parakeet-tdt-0.6b-v3"]
+    assert spec["engine"] == "parakeet"
+    assert spec["repo_id"] == "istupakov/parakeet-tdt-0.6b-v3-onnx"
+    # Strictly INT8-only patterns (never pull 3.7 GB fp16 / fp32 weights)
+    patterns = list(spec["allow_patterns"])
+    assert "encoder-model.int8.onnx" in patterns
+    assert "decoder_joint-model.int8.onnx" in patterns
+    assert not any("fp16" in p or p.endswith(".onnx.data") for p in patterns)
+    assert 'data-model="parakeet-tdt-0.6b-v3"' in MINIMALIST_HTML
+
+    with tempfile.TemporaryDirectory() as td:
+        m_root = Path(td) / "models"
+        m_root.mkdir(parents=True, exist_ok=True)
+        cache_dir = get_model_cache_dir("parakeet-tdt-0.6b-v3", m_root)
+        assert cache_dir.name == "models--istupakov--parakeet-tdt-0.6b-v3-onnx"
+
+        # Partial download (vocab.txt only) must NOT count as downloaded
+        partial_snap = cache_dir / "snapshots" / "rev1"
+        partial_snap.mkdir(parents=True, exist_ok=True)
+        (partial_snap / "vocab.txt").write_text("a\nb\n", encoding="utf-8")
+        assert is_model_downloaded("parakeet-tdt-0.6b-v3", m_root) is False
+        assert get_model_snapshot_dir("parakeet-tdt-0.6b-v3", m_root) is None
+
+        unloaded: list[bool] = []
+        mgr = OfflineModelManager(
+            models_dir=m_root,
+            on_unload_requested=lambda: unloaded.append(True),
+        )
+
+        captured_patterns: list[list[str]] = []
+
+        def _fake_parakeet_dl(repo_id: str, cache_dir: str, allow_patterns=None) -> str:
+            captured_patterns.append(list(allow_patterns or []))
+            snap_dir = Path(cache_dir) / "models--istupakov--parakeet-tdt-0.6b-v3-onnx" / "snapshots" / "rev2"
+            snap_dir.mkdir(parents=True, exist_ok=True)
+            for fname in ("config.json", "vocab.txt", "nemo128.onnx", "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx"):
+                (snap_dir / fname).write_bytes(b"P" * 512)
+            return str(snap_dir)
+
+        with patch("huggingface_hub.snapshot_download", side_effect=_fake_parakeet_dl):
+            assert mgr.start_download("parakeet-tdt-0.6b-v3")["ok"] is True
+            for _ in range(40):
+                st = mgr.get_models_snapshot("parakeet-tdt-0.6b-v3")
+                entry = next(m for m in st["models"] if m["id"] == "parakeet-tdt-0.6b-v3")
+                if not entry["downloading"] and entry["downloaded"]:
+                    break
+                time.sleep(0.05)
+
+        assert captured_patterns and "encoder-model.int8.onnx" in captured_patterns[0]
+        assert is_model_downloaded("parakeet-tdt-0.6b-v3", m_root) is True
+        snap_dir = get_model_snapshot_dir("parakeet-tdt-0.6b-v3", m_root)
+        assert snap_dir is not None and snap_dir.name == "rev2"
+
+        # Verify SpeechEngine routes Parakeet through onnx_asr.load_model(..., quantization="int8")
+        fake_asr = MagicMock()
+        fake_asr.recognize.return_value = "um hello from parakeet v3."
+        eng = SpeechEngine()
+        try:
+            with (
+                patch("winflow.engine.MODELS_DIR", m_root),
+                patch("onnx_asr.load_model", return_value=fake_asr) as mock_load,
+            ):
+                samples = np.zeros(16000, dtype=np.float32)
+                cfg = AppConfig(engine_mode="local", local_model_size="parakeet-tdt-0.6b-v3")
+                res = eng.process_audio(samples, b"", cfg)
+                assert mock_load.call_count == 1
+                args, kwargs = mock_load.call_args
+                assert args[0] == "nemo-conformer-tdt"
+                assert kwargs["path"] == snap_dir
+                assert kwargs["quantization"] == "int8"
+                assert fake_asr.recognize.call_count == 1
+                assert res.mode_used == "Local (Parakeet v3/CPU)"
+                assert "parakeet v3" in res.final_text.lower()
+                assert "um" not in res.final_text.lower()
+
+                eng.unload_local_model()
+                assert eng._parakeet_model is None
+                assert eng._loaded_parakeet_key is None
+        finally:
+            eng.close()
+
+        # Verify delete removes model and triggers unload IPC
+        del_res = mgr.delete_model("parakeet-tdt-0.6b-v3")
+        assert del_res["ok"] is True
+        assert len(unloaded) >= 1
+        assert is_model_downloaded("parakeet-tdt-0.6b-v3", m_root) is False
+
+        # Verify silent=True NEVER re-downloads deleted Parakeet model
+        eng2 = SpeechEngine()
+        try:
+            with (
+                patch("winflow.engine.MODELS_DIR", m_root),
+                patch("onnx_asr.load_model") as mock_load2,
+                patch("huggingface_hub.snapshot_download") as mock_dl2,
+            ):
+                assert (
+                    eng2._get_or_load_parakeet_model(
+                        AppConfig(engine_mode="local", local_model_size="parakeet-tdt-0.6b-v3"),
+                        silent=True,
+                    )
+                    is None
+                )
+                assert mock_load2.call_count == 0
+                assert mock_dl2.call_count == 0
+        finally:
+            eng2.close()
+
+
 if __name__ == "__main__":
     test_win32_struct_sizes()
     test_minimal_ui_has_no_overexplanation_or_examples()
@@ -740,4 +861,5 @@ if __name__ == "__main__":
     test_auto_updater_github_check_and_download()
     test_bluetooth_hotplug_and_mic_resampling()
     test_offline_model_manager_download_and_delete()
+    test_parakeet_tdt_v3_offline_manager_and_engine()
     print("All CI unit tests passed!")

@@ -2,6 +2,12 @@
 
 All notable changes to **WinFlow** are documented in this file.
 
+## [1.7.0] - 2026-12-28
+
+### Added
+- **Optional Offline NVIDIA Parakeet TDT 0.6B v3 (INT8 ONNX, ~630 MB)**: Added **`Parakeet TDT v3`** (`istupakov/parakeet-tdt-0.6b-v3-onnx`, INT8-quantized) as a downloadable and deletable offline transcription model in both the **`Engine`** selector and **`Models`** tab, powered by pure-Python `onnx-asr` on the bundled `onnxruntime` engine (zero extra C++ DLLs or PyTorch/NeMo bloat).
+  - Downloads only the 5 INT8 files (~630 MB, never FP16/FP32 weights), runs ultra-fast offline CPU inference across 25 European languages without silence hallucinations, and releases ONNX Runtime handles cleanly on delete.
+
 ## [1.6.0] - 2026-12-19
 
 ### Added

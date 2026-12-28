@@ -1,8 +1,8 @@
 """
-Offline faster-whisper model manager for WinFlow.
+Offline model manager for WinFlow (faster-whisper + NVIDIA Parakeet TDT ONNX INT8).
 Handles canonical cache-dir resolution, accurate disk-usage reporting,
 background Hugging Face downloads with live progress, and safe deletion
-with daemon unload notification so CTranslate2 releases mmap handles first.
+with daemon unload notification so CTranslate2 / ONNX Runtime release handles first.
 """
 
 from __future__ import annotations
@@ -18,46 +18,86 @@ from .config import MODELS_DIR
 
 log = logging.getLogger("winflow.models")
 
-OFFLINE_MODEL_SPECS: dict[str, dict[str, Any]] = {
-    "tiny": {
-        "label": "Tiny",
-        "repo_id": "Systran/faster-whisper-tiny",
-        "cache_dir_name": "models--Systran--faster-whisper-tiny",
-        "approx_mb": 75,
-        "approx_bytes": 78_200_000,
-    },
-    "base": {
-        "label": "Base",
-        "repo_id": "Systran/faster-whisper-base",
-        "cache_dir_name": "models--Systran--faster-whisper-base",
-        "approx_mb": 141,
-        "approx_bytes": 147_900_000,
-    },
-    "small": {
-        "label": "Small",
-        "repo_id": "Systran/faster-whisper-small",
-        "cache_dir_name": "models--Systran--faster-whisper-small",
-        "approx_mb": 464,
-        "approx_bytes": 486_200_000,
-    },
-    "distil-large-v3": {
-        "label": "Large",
-        "repo_id": "Systran/faster-distil-whisper-large-v3",
-        "cache_dir_name": "models--Systran--faster-distil-whisper-large-v3",
-        "approx_mb": 1446,
-        "approx_bytes": 1_516_500_000,
-    },
-}
-
-OFFLINE_MODEL_ORDER: tuple[str, ...] = ("tiny", "base", "small", "distil-large-v3")
-
-_ALLOW_PATTERNS = [
+_WHISPER_ALLOW_PATTERNS = [
     "config.json",
     "preprocessor_config.json",
     "model.bin",
     "tokenizer.json",
     "vocabulary.*",
 ]
+
+_PARAKEET_ALLOW_PATTERNS = [
+    "config.json",
+    "vocab.txt",
+    "nemo128.onnx",
+    "encoder-model.int8.onnx",
+    "decoder_joint-model.int8.onnx",
+]
+
+OFFLINE_MODEL_SPECS: dict[str, dict[str, Any]] = {
+    "tiny": {
+        "label": "Tiny",
+        "engine": "whisper",
+        "repo_id": "Systran/faster-whisper-tiny",
+        "cache_dir_name": "models--Systran--faster-whisper-tiny",
+        "approx_mb": 75,
+        "approx_bytes": 78_200_000,
+        "allow_patterns": _WHISPER_ALLOW_PATTERNS,
+        "required_files": ("model.bin",),
+    },
+    "base": {
+        "label": "Base",
+        "engine": "whisper",
+        "repo_id": "Systran/faster-whisper-base",
+        "cache_dir_name": "models--Systran--faster-whisper-base",
+        "approx_mb": 141,
+        "approx_bytes": 147_900_000,
+        "allow_patterns": _WHISPER_ALLOW_PATTERNS,
+        "required_files": ("model.bin",),
+    },
+    "small": {
+        "label": "Small",
+        "engine": "whisper",
+        "repo_id": "Systran/faster-whisper-small",
+        "cache_dir_name": "models--Systran--faster-whisper-small",
+        "approx_mb": 464,
+        "approx_bytes": 486_200_000,
+        "allow_patterns": _WHISPER_ALLOW_PATTERNS,
+        "required_files": ("model.bin",),
+    },
+    "distil-large-v3": {
+        "label": "Large",
+        "engine": "whisper",
+        "repo_id": "Systran/faster-distil-whisper-large-v3",
+        "cache_dir_name": "models--Systran--faster-distil-whisper-large-v3",
+        "approx_mb": 1446,
+        "approx_bytes": 1_516_500_000,
+        "allow_patterns": _WHISPER_ALLOW_PATTERNS,
+        "required_files": ("model.bin",),
+    },
+    "parakeet-tdt-0.6b-v3": {
+        "label": "Parakeet TDT v3",
+        "engine": "parakeet",
+        "repo_id": "istupakov/parakeet-tdt-0.6b-v3-onnx",
+        "cache_dir_name": "models--istupakov--parakeet-tdt-0.6b-v3-onnx",
+        "approx_mb": 630,
+        "approx_bytes": 660_000_000,
+        "allow_patterns": _PARAKEET_ALLOW_PATTERNS,
+        "required_files": (
+            "encoder-model.int8.onnx",
+            "decoder_joint-model.int8.onnx",
+            "vocab.txt",
+        ),
+    },
+}
+
+OFFLINE_MODEL_ORDER: tuple[str, ...] = (
+    "tiny",
+    "base",
+    "small",
+    "distil-large-v3",
+    "parakeet-tdt-0.6b-v3",
+)
 
 
 def get_model_cache_dir(model_id: str, models_dir: Path = MODELS_DIR) -> Path:
@@ -75,15 +115,50 @@ def get_model_lock_dir(model_id: str, models_dir: Path = MODELS_DIR) -> Path:
     return models_dir / ".locks" / name
 
 
-def is_model_downloaded(model_id: str, models_dir: Path = MODELS_DIR) -> bool:
-    """True only when the model cache exists and contains a complete `model.bin`."""
+def get_model_snapshot_dir(model_id: str, models_dir: Path = MODELS_DIR) -> Path | None:
+    """Return the local snapshot folder containing every required file for `model_id`, or None."""
     cache_dir = get_model_cache_dir(model_id, models_dir)
     if not cache_dir.exists():
-        return False
+        return None
+    spec = OFFLINE_MODEL_SPECS.get(model_id)
+    req_files: tuple[str, ...] = tuple(spec.get("required_files", ("model.bin",))) if spec else ("model.bin",)
+
+    def _has_all(directory: Path) -> bool:
+        try:
+            return all((directory / name).exists() for name in req_files)
+        except OSError:
+            return False
+
+    snapshots_root = cache_dir / "snapshots"
+    if snapshots_root.exists():
+        try:
+            candidates = sorted(
+                (p for p in snapshots_root.iterdir() if p.is_dir()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            for cand in candidates:
+                if _has_all(cand):
+                    return cand
+        except OSError:
+            pass
+
+    if _has_all(cache_dir):
+        return cache_dir
+
     try:
-        return any(cache_dir.rglob("model.bin"))
+        for match in cache_dir.rglob(req_files[0]):
+            parent = match.parent
+            if _has_all(parent):
+                return parent
     except OSError:
-        return False
+        pass
+    return None
+
+
+def is_model_downloaded(model_id: str, models_dir: Path = MODELS_DIR) -> bool:
+    """True only when the model cache exists and contains every required file."""
+    return get_model_snapshot_dir(model_id, models_dir) is not None
 
 
 def get_dir_size_bytes(path: Path) -> int:
@@ -270,7 +345,7 @@ class OfflineModelManager:
             snapshot_download(
                 repo_id=spec["repo_id"],
                 cache_dir=str(self.models_dir),
-                allow_patterns=_ALLOW_PATTERNS,
+                allow_patterns=spec.get("allow_patterns", _WHISPER_ALLOW_PATTERNS),
             )
             self._set_dl_state(model_id, active=False, progress=100, error="")
             log.info("Downloaded offline model %s (%s)", model_id, spec["repo_id"])

@@ -24,7 +24,7 @@ from .cleaner import (
     transliterate_devanagari_to_hinglish,
 )
 from .config import MODELS_DIR, PROVIDER_SPECS, AppConfig
-from .models import is_model_downloaded
+from .models import OFFLINE_MODEL_SPECS, get_model_snapshot_dir, is_model_downloaded
 
 
 def _is_cuda12_runtime_available() -> bool:
@@ -101,6 +101,8 @@ class SpeechEngine:
         self._local_lock = threading.Lock()
         self._whisper_model = None
         self._loaded_model_key: tuple[str, str] | None = None
+        self._parakeet_model = None
+        self._loaded_parakeet_key: str | None = None
         self._active_device_label: str = "CPU"
         self._cuda_ok = _is_cuda12_runtime_available()
         self._discovered_model_cache: dict[str, tuple[str, str]] = {}
@@ -183,18 +185,30 @@ class SpeechEngine:
 
         threading.Thread(target=_warm, name="WinFlow-CloudWarmup", daemon=True).start()
 
+    @staticmethod
+    def _is_parakeet_model(model_size: str) -> bool:
+        return OFFLINE_MODEL_SPECS.get(model_size, {}).get("engine") == "parakeet"
+
     def unload_local_model(self) -> None:
-        """Free RAM when local faster-whisper is not needed."""
+        """Free RAM and release mmap/ONNX file handles when local models are not needed."""
         with self._local_lock:
+            changed = self._whisper_model is not None or self._parakeet_model is not None
             if self._whisper_model is not None:
                 self._whisper_model = None
                 self._loaded_model_key = None
+            if self._parakeet_model is not None:
+                self._parakeet_model = None
+                self._loaded_parakeet_key = None
+            if changed:
                 gc.collect()
 
     def preload_local_model_async(self, cfg: AppConfig) -> None:
         def _bg() -> None:
             try:
-                self._get_or_load_local_model(cfg, silent=True)
+                if self._is_parakeet_model(cfg.local_model_size):
+                    self._get_or_load_parakeet_model(cfg, silent=True)
+                else:
+                    self._get_or_load_local_model(cfg, silent=True)
             except Exception:
                 pass
 
@@ -204,6 +218,66 @@ class SpeechEngine:
         if requested in ("auto", "cuda") and self._cuda_ok:
             return "cuda"
         return "cpu"
+
+    def _get_or_load_parakeet_model(self, cfg: AppConfig, silent: bool = False):
+        spec = OFFLINE_MODEL_SPECS.get(cfg.local_model_size)
+        if spec is None:
+            raise RuntimeError("Parakeet model unavailable")
+
+        with self._local_lock:
+            if (
+                self._parakeet_model is not None
+                and self._loaded_parakeet_key == cfg.local_model_size
+            ):
+                return self._parakeet_model
+
+            # Release any loaded Whisper model so both large models do not sit in RAM
+            if self._whisper_model is not None:
+                self._whisper_model = None
+                self._loaded_model_key = None
+                gc.collect()
+
+            snap_dir = get_model_snapshot_dir(cfg.local_model_size, MODELS_DIR)
+            # Never silently re-download deleted models during background preload
+            if silent and snap_dir is None:
+                return None
+
+            if snap_dir is None:
+                if not silent:
+                    self._emit_status("Downloading Parakeet…")
+                from huggingface_hub import snapshot_download
+
+                MODELS_DIR.mkdir(parents=True, exist_ok=True)
+                snapshot_download(
+                    repo_id=spec["repo_id"],
+                    cache_dir=str(MODELS_DIR),
+                    allow_patterns=spec["allow_patterns"],
+                )
+                snap_dir = get_model_snapshot_dir(cfg.local_model_size, MODELS_DIR)
+                if snap_dir is None:
+                    raise RuntimeError("Parakeet model unavailable")
+
+            if not silent:
+                self._emit_status("Loading Parakeet…")
+
+            import onnx_asr
+            import onnxruntime as ort
+
+            cpu_threads = max(2, min(6, (os.cpu_count() or 4) - 1))
+            sess_opts = ort.SessionOptions()
+            sess_opts.intra_op_num_threads = cpu_threads
+            sess_opts.inter_op_num_threads = 1
+            model = onnx_asr.load_model(
+                "nemo-conformer-tdt",
+                path=snap_dir,
+                quantization="int8",
+                sess_options=sess_opts,
+                providers=["CPUExecutionProvider"],
+            )
+            self._parakeet_model = model
+            self._loaded_parakeet_key = cfg.local_model_size
+            self._active_device_label = "CPU"
+            return model
 
     def _get_or_load_local_model(self, cfg: AppConfig, silent: bool = False):
         from faster_whisper import WhisperModel
@@ -304,7 +378,12 @@ class SpeechEngine:
                 mode_used = f"Cloud ({prov_label})"
         else:
             raw_text, final_text = self._transcribe_local(samples, cfg)
-            mode_used = f"Local ({cfg.local_model_size}/{self._active_device_label})"
+            model_tag = (
+                "Parakeet v3"
+                if self._is_parakeet_model(cfg.local_model_size)
+                else cfg.local_model_size
+            )
+            mode_used = f"Local ({model_tag}/{self._active_device_label})"
 
         if cfg.language == "hinglish" and final_text:
             mode_used = f"{mode_used} • Hinglish"
@@ -322,6 +401,16 @@ class SpeechEngine:
     # ------------------------------------------------------------------
 
     def _transcribe_local_raw(self, samples: np.ndarray, cfg: AppConfig) -> str:
+        if self._is_parakeet_model(cfg.local_model_size):
+            model = self._get_or_load_parakeet_model(cfg, silent=False)
+            if model is None:
+                raise RuntimeError("Parakeet model unavailable")
+            self._emit_status("Transcribing…")
+            audio_f32 = np.asarray(samples, dtype=np.float32)
+            with self._local_lock:
+                raw_text = str(model.recognize(audio_f32, sample_rate=16000) or "").strip()
+            return "" if is_hallucination(raw_text) else raw_text
+
         model = self._get_or_load_local_model(cfg, silent=False)
         if model is None:
             raise RuntimeError("Offline model unavailable")
