@@ -205,8 +205,15 @@ class WinFlowApp:
                 self.overlay.show_toast("Add Gemini key", is_error=True, duration_s=1.8)
                 self.settings_ui.open_settings(tab_index=0)
                 return
+            # Show the 3D liquid-glass orb immediately (< 2 ms) before opening mic / WebSocket
+            self.overlay.show_live("Live… (Alt+X)" if trigger_kind == "toggled" else "Live…")
             live_session = GeminiLiveSession(api_key=gemini_key, cfg=cfg)
             live_session.start_async()
+        else:
+            # Show the 3D liquid-glass orb immediately (< 2 ms) before PortAudio device init
+            self.overlay.show_listening(
+                "Listening… (Alt+X)" if trigger_kind == "toggled" else "Listening…"
+            )
 
         try:
             self.recorder.start(

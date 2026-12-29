@@ -347,12 +347,6 @@ class OfflineModelManager:
                 cache_dir=str(self.models_dir),
                 allow_patterns=spec.get("allow_patterns", _WHISPER_ALLOW_PATTERNS),
             )
-            if spec.get("engine") == "parakeet":
-                snap_dir = get_model_snapshot_dir(model_id, self.models_dir)
-                if snap_dir is not None:
-                    from .gpu import patch_onnx_for_directml
-
-                    patch_onnx_for_directml(snap_dir)
             self._set_dl_state(model_id, active=False, progress=100, error="")
             log.info("Downloaded offline model %s (%s)", model_id, spec["repo_id"])
         except Exception as exc:

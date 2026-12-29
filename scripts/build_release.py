@@ -51,8 +51,8 @@ APP_MANIFEST_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 VERSION_INFO_TEXT = """# UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 8, 0, 0),
-    prodvers=(1, 8, 0, 0),
+    filevers=(1, 9, 0, 0),
+    prodvers=(1, 9, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -68,12 +68,12 @@ VSVersionInfo(
           [
             StringStruct('CompanyName', 'Piyush Maurya'),
             StringStruct('FileDescription', 'WinFlow'),
-            StringStruct('FileVersion', '1.8.0.0'),
+            StringStruct('FileVersion', '1.9.0.0'),
             StringStruct('InternalName', 'WinFlow'),
             StringStruct('LegalCopyright', 'Copyright (c) 2026 Piyush Maurya'),
             StringStruct('OriginalFilename', 'WinFlow.exe'),
             StringStruct('ProductName', 'WinFlow'),
-            StringStruct('ProductVersion', '1.8.0')
+            StringStruct('ProductVersion', '1.9.0')
           ]
         )
       ]
@@ -87,13 +87,6 @@ VSVersionInfo(
 def main() -> None:
     if not CSC_EXE.exists():
         raise RuntimeError(f"64-bit C# compiler not found at {CSC_EXE}")
-
-    import onnxruntime as ort
-
-    if "DmlExecutionProvider" not in ort.get_available_providers():
-        raise RuntimeError(
-            "onnxruntime-directml (DmlExecutionProvider) must be installed before building WinFlow!"
-        )
 
     for d in (BUILD_DIR, DIST_DIR, RELEASE_DIR):
         if d.exists():
@@ -155,9 +148,6 @@ def main() -> None:
 
     app_dist = DIST_DIR / "WinFlow"
     assert (app_dist / "WinFlow.exe").exists(), "WinFlow.exe missing after PyInstaller build!"
-    dml_hits = list(app_dist.rglob("DirectML.dll"))
-    assert dml_hits, "DirectML.dll missing inside built WinFlow bundle!"
-    print(f"      Verified bundled DirectML.dll: {dml_hits[0]}")
 
     top_assets = app_dist / "assets"
     top_assets.mkdir(exist_ok=True)

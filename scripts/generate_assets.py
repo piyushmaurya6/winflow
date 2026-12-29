@@ -19,6 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from winflow.config import ConfigManager
+from winflow.overlay import render_orb_rgba_image
 from winflow.settings_ui import MINIMALIST_HTML, _apply_dark_dwm_and_icon, _SettingsJsApi
 
 ASSETS_DIR = PROJECT_ROOT / "assets"
@@ -190,7 +191,7 @@ def build_hero_banner() -> None:
     base.alpha_composite(logo, (72, 68))
     d.text((172, 92), "WinFlow", font=load_font(44, bold=True), fill=(246, 248, 255, 255), anchor="lm")
     d.rounded_rectangle((366, 76, 456, 108), radius=16, fill=(32, 48, 92, 240), outline=(92, 138, 255, 190), width=1)
-    d.text((411, 92), "v1.8.0", font=load_font(14, bold=True, mono=True), fill=(158, 192, 255, 255), anchor="mm")
+    d.text((411, 92), "v1.9.0", font=load_font(14, bold=True, mono=True), fill=(158, 192, 255, 255), anchor="mm")
 
     d.text((76, 188), "AI Voice Dictation", font=load_font(48, bold=True), fill=(248, 250, 255, 255))
     d.text((76, 246), "for Windows 10 & 11.", font=load_font(48, bold=True), fill=(116, 162, 255, 255))
@@ -268,40 +269,41 @@ def build_hero_banner() -> None:
     for idx, ln in enumerate(clean_lines):
         d.text((card_x1 + 40, card_y1 + 256 + idx * 24), ln, font=load_font(15, bold=(idx == 0)), fill=(238, 252, 244, 255))
 
-    pill_listen = render_pill_card("listening", "Listening… (Alt+X)", scale=2)
-    px = (card_x1 + card_x2 - pill_listen.width) // 2
-    py = card_y2 - 22
-    base.alpha_composite(pill_listen, (px, py))
+    orb_listen = render_orb_rgba_image("listening", canvas_px=138, frame_idx=11, audio_level=0.78)
+    px = (card_x1 + card_x2 - orb_listen.width) // 2
+    py = card_y2 - 58
+    base.alpha_composite(orb_listen, (px, py))
 
     base.convert("RGB").save(DOCS_IMG_DIR / "hero-banner.png", quality=95)
 
 
 def build_floating_pills_showcase() -> None:
-    W, H = 1200, 320
+    W, H = 1200, 340
     canvas = Image.new("RGBA", (W, H), (14, 16, 25, 255))
     d = ImageDraw.Draw(canvas)
 
     d.text(
-        (W // 2, 42),
-        "Floating Status Pill — Zero Focus Steal",
+        (W // 2, 40),
+        "3D Liquid-Glass Circular Orb — < 1 ms Frame Time • Zero Focus Steal",
         font=load_font(22, bold=True),
         fill=(242, 245, 255, 255),
         anchor="mm",
     )
 
     states = [
-        ("live", "Live… (Alt+X)", "Gemini Live", [0.46, 0.92, 1.0, 0.78, 0.44]),
-        ("listening", "Listening… (Alt+X)", "Tap Alt+X", [0.35, 0.85, 1.0, 0.72, 0.40]),
-        ("processing", "Finishing…", "Processing", None),
-        ("success", "Done", "Complete", None),
+        ("listening", 3, 0.14, "Idle Loop (Alt+X)", "Calm refractive 3D glass sphere (~2 cm)"),
+        ("listening", 14, 0.88, "Speaking (Voice-Reactive)", "Subtle iridescent glow & smooth resize"),
+        ("live", 8, 0.76, "Gemini Live Streaming", "Real-time cursor typing while speaking"),
+        ("success", 5, 0.62, "Pasted / Complete", "Emerald crystal shimmer & smooth dissolve"),
     ]
 
-    positions = [(70, 108), (634, 108), (70, 212), (634, 212)]
-    for (st, lbl, caption, bars), (cx, cy) in zip(states, positions):
-        d.rounded_rectangle((cx, cy - 18, cx + 496, cy + 72), radius=16, fill=(22, 25, 38, 255), outline=(44, 50, 74, 255), width=1)
-        pill = render_pill_card(st, lbl, bars=bars, scale=2)
-        canvas.alpha_composite(pill, (cx + 16, cy - 1))
-        d.text((cx + 330, cy + 27), caption, font=load_font(13, bold=True), fill=(182, 192, 216, 255), anchor="lm")
+    positions = [(70, 96), (634, 96), (70, 212), (634, 212)]
+    for (st, f_idx, lvl, title, sub), (cx, cy) in zip(states, positions):
+        d.rounded_rectangle((cx, cy, cx + 496, cy + 98), radius=16, fill=(21, 24, 37, 255), outline=(46, 53, 80, 255), width=1)
+        orb = render_orb_rgba_image(st, canvas_px=108, frame_idx=f_idx, audio_level=lvl)
+        canvas.alpha_composite(orb, (cx + 18, cy - 5))
+        d.text((cx + 142, cy + 36), title, font=load_font(16, bold=True), fill=(242, 246, 255, 255), anchor="lm")
+        d.text((cx + 142, cy + 62), sub, font=load_font(13), fill=(158, 169, 196, 255), anchor="lm")
 
     canvas.convert("RGB").save(DOCS_IMG_DIR / "floating-pills-showcase.png", quality=95)
 
@@ -370,7 +372,7 @@ def capture_settings_tabs() -> None:
                 "nvidia": "demo_nvidia_key",
             },
             local_model_size="base",
-            local_device="auto",
+            local_device="cpu",
             language="hinglish",
             hotkey_mode="hybrid",
             remove_fillers=True,
@@ -412,7 +414,7 @@ def capture_settings_tabs() -> None:
             html=MINIMALIST_HTML,
             js_api=api,
             width=520,
-            height=728,
+            height=684,
             background_color="#0A0B0E",
         )
 

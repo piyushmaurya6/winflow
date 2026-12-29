@@ -465,4 +465,4 @@ if __name__ == "__main__":
     test_2_cloud_hinglish_and_minimal_ui()
     test_4_gemini_live_streaming()
     test_3_standalone_installer_and_compiled_exe_and_defender()
-    print("\n=== ALL v1.8.0 TESTS PASSED 100%! ===")
+    print("\n=== ALL v1.9.0 TESTS PASSED 100%! ===")

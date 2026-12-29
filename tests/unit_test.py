@@ -559,61 +559,74 @@ def test_offline_model_manager_download_and_delete() -> None:
             eng.close()
 
 
-def test_overlay_pill_alpha_and_border_integrity() -> None:
+def test_overlay_glass_orb_transparency_reactivity_and_speed() -> None:
     import numpy as np
+    from winflow.overlay import BASE_ORB_CANVAS, get_or_build_orb_sprites
 
-    pill = FloatingPillOverlay(lambda: 0.72)
+    lvl_box = [0.0]
+    orb = FloatingPillOverlay(lambda: lvl_box[0])
+
     for scale in (1.0, 1.5):
-        pw = int(round(300 * scale))
-        ph = int(round(52 * scale))
-        for state, label in (("listening", "Listening… (Alt+X)"), ("live", "Live… (Alt+X)")):
-            pill._state = state
-            pill._label = label
-            pill._bars = [0.55, 0.85, 0.96, 0.80, 0.50]
-            raw_bgra = pill._paint_pill_bgra(pw, ph, scale)
-            arr = np.frombuffer(raw_bgra, dtype=np.uint8).reshape((ph, pw, 4))
-            b, g, r, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
+        cpx = int(round(BASE_ORB_CANVAS * scale))
+        for state in ("listening", "live", "processing", "success", "error"):
+            orb._state = state
+            orb._frame_count = 4
+            lvl_box[0] = 0.0
+            orb._smooth_level = 0.0
+            raw_idle = orb._paint_orb_bgra(cpx, scale)
+            arr_idle = np.frombuffer(raw_idle, dtype=np.uint8).reshape((cpx, cpx, 4))
+            a_idle = arr_idle[:, :, 3]
 
-            # Un-premultiply straight RGB for color checks where alpha > 0
-            af = np.maximum(a.astype(np.float32) / 255.0, 1e-6)
-            sr = np.clip(r.astype(np.float32) / af, 0, 255)
-            sg = np.clip(g.astype(np.float32) / af, 0, 255)
-            sb = np.clip(b.astype(np.float32) / af, 0, 255)
+            # 1. Outer perimeter & 4 corners must be 100% transparent (alpha == 0, zero rectangular box edge)
+            assert int(a_idle[0, :].max()) == 0, f"Top edge clipped ({state} @{scale}x)"
+            assert int(a_idle[-1, :].max()) == 0, f"Bottom edge clipped ({state} @{scale}x)"
+            assert int(a_idle[:, 0].max()) == 0, f"Left edge clipped ({state} @{scale}x)"
+            assert int(a_idle[:, -1].max()) == 0, f"Right edge clipped ({state} @{scale}x)"
+            assert int(a_idle[:8, :8].max()) == 0 and int(a_idle[-8:, -8:].max()) == 0
 
-            # 1. Verify top and bottom border straight center segments are 100% closed (no alpha hole)
-            x_start, x_end = int(pw * 0.25), int(pw * 0.75)
-            top_region_a = a[: ph // 2, x_start:x_end]
-            bot_region_a = a[ph // 2 :, x_start:x_end]
-            assert np.all(top_region_a.max(axis=0) >= 240), f"Gap in top border ({state} @{scale}x)"
-            assert np.all(bot_region_a.max(axis=0) >= 240), f"Gap in bottom border ({state} @{scale}x)"
+            # 2. Center 3D smoked-glass core must be rich & visible (alpha >= 200)
+            mid = cpx // 2
+            center_patch_a = a_idle[mid - 4 : mid + 4, mid - 4 : mid + 4]
+            assert np.all(center_patch_a >= 200), f"Center glass core washed out ({state} @{scale}x)"
 
-            # Every column in the straight middle must have a bright colored border pixel on top AND bottom
-            if state == "listening":
-                top_border_ok = ((sr[: int(ph * 0.3), x_start:x_end] > 180) & (a[: int(ph * 0.3), x_start:x_end] >= 220)).any(axis=0)
-                bot_border_ok = ((sr[int(ph * 0.7) :, x_start:x_end] > 180) & (a[int(ph * 0.7) :, x_start:x_end] >= 220)).any(axis=0)
-            else:
-                top_border_ok = ((sb[: int(ph * 0.3), x_start:x_end] > 180) & (a[: int(ph * 0.3), x_start:x_end] >= 220)).any(axis=0)
-                bot_border_ok = ((sb[int(ph * 0.7) :, x_start:x_end] > 180) & (a[int(ph * 0.7) :, x_start:x_end] >= 220)).any(axis=0)
-            assert np.all(top_border_ok), f"Top border color broken ({state} @{scale}x)"
-            assert np.all(bot_border_ok), f"Bottom border color broken ({state} @{scale}x)"
+            # 3. Refractive caustics inside sphere must have vibrant luminous highlights
+            max_rgb = int(arr_idle[:, :, :3].max())
+            assert max_rgb >= 175, f"Glass caustics too dim ({state} @{scale}x): max={max_rgb}"
 
-            # 2. Verify interior center strip has zero semi-transparent holes
-            mid_y = ph // 2
-            interior_a = a[mid_y - 3 : mid_y + 3, int(pw * 0.75) : int(pw * 0.88)]
-            assert np.all(interior_a >= 240), f"Semi-transparent hole inside pill ({state} @{scale}x)"
+        # 4. Subtle voice-reactive resizing & glowing when speaking (0.0 -> 0.95)
+        orb._state = "listening"
+        orb._frame_count = 5
+        orb._smooth_level = 0.0
+        lvl_box[0] = 0.0
+        idle_arr = np.frombuffer(orb._paint_orb_bgra(cpx, scale), dtype=np.uint8).reshape((cpx, cpx, 4))
+        idle_lit_area = int((idle_arr[:, :, 3] >= 48).sum())
+        idle_energy = int(idle_arr[:, :, :3].astype(np.int64).sum())
 
-            # 3. Verify all 5 waveform bars are solid vibrant color on BOTH upper and lower halves (zero grey washout)
-            bar_zone_l = int(round(14 * scale))
-            bar_zone_r = int(round(56 * scale))
-            if state == "listening":
-                bar_mask = (sr[:, bar_zone_l:bar_zone_r] > 210) & (sg[:, bar_zone_l:bar_zone_r] < 145) & (a[:, bar_zone_l:bar_zone_r] >= 245)
-            else:
-                bar_mask = (sb[:, bar_zone_l:bar_zone_r] > 210) & (sg[:, bar_zone_l:bar_zone_r] > 160) & (sr[:, bar_zone_l:bar_zone_r] < 135) & (a[:, bar_zone_l:bar_zone_r] >= 245)
+        lvl_box[0] = 0.95
+        for _ in range(5):
+            loud_raw = orb._paint_orb_bgra(cpx, scale)
+        loud_arr = np.frombuffer(loud_raw, dtype=np.uint8).reshape((cpx, cpx, 4))
+        loud_lit_area = int((loud_arr[:, :, 3] >= 48).sum())
+        loud_energy = int(loud_arr[:, :, :3].astype(np.int64).sum())
 
-            upper_cols = bar_mask[int(ph * 0.28) : mid_y, :].any(axis=0)
-            lower_cols = bar_mask[mid_y : int(ph * 0.72), :].any(axis=0)
-            assert int(upper_cols.sum()) >= int(round(12 * scale)), f"Upper half of bars washed out ({state} @{scale}x)"
-            assert int(lower_cols.sum()) >= int(round(12 * scale)), f"Lower half of bars missing ({state} @{scale}x)"
+        # Loud speech expands glowing orb area & luminous energy subtly without clipping outer border
+        assert loud_lit_area > int(idle_lit_area * 1.12), (
+            f"Orb did not subtly expand with voice (@{scale}x): idle={idle_lit_area}, loud={loud_lit_area}"
+        )
+        assert loud_energy > int(idle_energy * 1.15), (
+            f"Orb glow did not brighten with voice (@{scale}x): idle={idle_energy}, loud={loud_energy}"
+        )
+        assert int(loud_arr[0, :, 3].max()) == 0 and int(loud_arr[-1, :, 3].max()) == 0
+
+    # 5. Sub-5ms ultra-lightweight per-frame performance budget
+    get_or_build_orb_sprites("listening", BASE_ORB_CANVAS)
+    orb._state = "listening"
+    lvl_box[0] = 0.65
+    t0 = time.perf_counter()
+    for _ in range(120):
+        orb._paint_orb_bgra(BASE_ORB_CANVAS, 1.0)
+    avg_ms = ((time.perf_counter() - t0) / 120.0) * 1000.0
+    assert avg_ms < 5.0, f"Glass orb per-frame render exceeded 5ms budget: {avg_ms:.3f} ms"
 
 
 def test_gemini_live_agreement_and_hinglish() -> None:
@@ -806,7 +819,6 @@ def test_parakeet_tdt_v3_offline_manager_and_engine() -> None:
         try:
             with (
                 patch("winflow.engine.MODELS_DIR", m_root),
-                patch("winflow.engine.is_dml_provider_available", return_value=False),
                 patch("onnx_asr.load_model", return_value=fake_asr) as mock_load,
             ):
                 samples = np.zeros(16000, dtype=np.float32)
@@ -855,120 +867,6 @@ def test_parakeet_tdt_v3_offline_manager_and_engine() -> None:
             eng2.close()
 
 
-def test_gpu_priority_selection_and_directml_routing() -> None:
-    from unittest.mock import MagicMock, patch
-    import numpy as np
-    import onnxruntime as ort
-    from winflow.config import AppConfig
-    from winflow.engine import SpeechEngine
-    from winflow.gpu import (
-        GpuAdapter,
-        get_accelerator_summary,
-        get_ordered_hardware_gpus,
-        patch_onnx_for_directml,
-        select_priority_gpu,
-        short_gpu_name,
-    )
-
-    # 0. Verify byte-preserving ONNX DirectML allowzero=1 -> 0 patcher (idempotent)
-    with tempfile.TemporaryDirectory() as ptd:
-        p_dir = Path(ptd)
-        fake_onnx = p_dir / "encoder-model.int8.onnx"
-        orig_bytes = b"HEAD\x0a\x09allowzero\x18\x01\xa0\x01\x02TAIL"
-        fake_onnx.write_bytes(orig_bytes)
-        assert patch_onnx_for_directml(p_dir) == 1
-        patched_bytes = fake_onnx.read_bytes()
-        assert len(patched_bytes) == len(orig_bytes)
-        assert patched_bytes == b"HEAD\x0a\x09allowzero\x18\x00\xa0\x01\x02TAIL"
-        assert (p_dir / ".dml_allowzero_patched").exists()
-        assert patch_onnx_for_directml(p_dir) == 0
-
-    igpu = GpuAdapter(0, "AMD Radeon(TM) Graphics", 0x1002, 496, 3759, "integrated")
-    dgpu_4g = GpuAdapter(1, "NVIDIA GeForce RTX 3050 Laptop GPU", 0x10DE, 3962, 3759, "dedicated")
-    dgpu_12g = GpuAdapter(2, "NVIDIA GeForce RTX 4070", 0x10DE, 12288, 3759, "dedicated")
-    sw = GpuAdapter(3, "Microsoft Basic Render Driver", 0x1414, 0, 3759, "software")
-
-    # 1. Dedicated + Integrated + Software -> picks Dedicated first, Integrated second, ignores Software
-    ordered = get_ordered_hardware_gpus([igpu, dgpu_4g, sw])
-    assert [g.device_id for g in ordered] == [1, 0]
-    assert select_priority_gpu([igpu, dgpu_4g, sw]).device_id == 1
-
-    # 2. Integrated + Software (no Dedicated) -> picks Integrated first, ignores Software
-    assert select_priority_gpu([igpu, sw]).device_id == 0
-    assert get_accelerator_summary("auto", [igpu, sw])["badge"] == "iGPU"
-
-    # 3. Software-only (CPU-only machine) -> None -> CPU fallback
-    assert select_priority_gpu([sw]) is None
-    assert get_accelerator_summary("auto", [sw])["badge"] == "CPU"
-
-    # 4. Dual Dedicated (4 GB vs 12 GB) -> picks 12 GB first
-    assert [g.device_id for g in get_ordered_hardware_gpus([dgpu_4g, dgpu_12g, igpu, sw])] == [2, 1, 0]
-    assert short_gpu_name(dgpu_4g.name) == "RTX 3050"
-    assert short_gpu_name(igpu.name) == "Radeon"
-    assert 'id="gpuAccelBadge"' in MINIMALIST_HTML
-    assert 'data-dev="auto"' in MINIMALIST_HTML
-
-    # 5. SpeechEngine tries dGPU DirectML first, falls back to iGPU if dGPU fails, CPU only last
-    with tempfile.TemporaryDirectory() as td:
-        m_root = Path(td) / "models"
-        snap = m_root / "models--istupakov--parakeet-tdt-0.6b-v3-onnx" / "snapshots" / "rev1"
-        snap.mkdir(parents=True, exist_ok=True)
-        for fname in ("config.json", "vocab.txt", "nemo128.onnx", "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx"):
-            (snap / fname).write_bytes(b"X" * 16)
-
-        calls: list[dict] = []
-        igpu_model = MagicMock()
-        igpu_model.recognize.return_value = "hello from igpu"
-
-        def _load_side_effect(*args, **kwargs):
-            calls.append(kwargs)
-            prov = kwargs["providers"][0]
-            if isinstance(prov, tuple) and prov[1].get("device_id") == 1:
-                raise RuntimeError("Simulated dGPU init error")
-            return igpu_model
-
-        eng = SpeechEngine()
-        try:
-            with (
-                patch("winflow.engine.MODELS_DIR", m_root),
-                patch("winflow.engine.is_dml_provider_available", return_value=True),
-                patch("winflow.engine.get_ordered_hardware_gpus", return_value=[dgpu_4g, igpu]),
-                patch("onnx_asr.load_model", side_effect=_load_side_effect),
-            ):
-                cfg = AppConfig(engine_mode="local", local_model_size="parakeet-tdt-0.6b-v3", local_device="auto")
-                res = eng.process_audio(np.zeros(16000, dtype=np.float32), b"", cfg)
-                assert len(calls) == 2
-                # Verify dGPU tried FIRST with DirectML-safe SessionOptions and CPU preprocessor
-                assert calls[0]["providers"][0] == ("DmlExecutionProvider", {"device_id": 1})
-                assert calls[0]["sess_options"].enable_mem_pattern is False
-                assert calls[0]["sess_options"].execution_mode == ort.ExecutionMode.ORT_SEQUENTIAL
-                assert calls[0]["preprocessor_config"] == {"providers": ["CPUExecutionProvider"]}
-                # Verify iGPU tried SECOND and succeeded
-                assert calls[1]["providers"][0] == ("DmlExecutionProvider", {"device_id": 0})
-                assert res.mode_used == "Local (Parakeet v3/iGPU)"
-        finally:
-            eng.close()
-
-        # Verify explicit CPU mode skips DirectML completely
-        cpu_calls: list[dict] = []
-        cpu_model = MagicMock()
-        cpu_model.recognize.return_value = "hello from cpu"
-        eng_cpu = SpeechEngine()
-        try:
-            with (
-                patch("winflow.engine.MODELS_DIR", m_root),
-                patch("winflow.engine.is_dml_provider_available", return_value=True),
-                patch("winflow.engine.get_ordered_hardware_gpus", return_value=[dgpu_4g, igpu]),
-                patch("onnx_asr.load_model", side_effect=lambda *a, **kw: (cpu_calls.append(kw), cpu_model)[1]),
-            ):
-                cfg_cpu = AppConfig(engine_mode="local", local_model_size="parakeet-tdt-0.6b-v3", local_device="cpu")
-                res_cpu = eng_cpu.process_audio(np.zeros(16000, dtype=np.float32), b"", cfg_cpu)
-                assert cpu_calls[0]["providers"] == ["CPUExecutionProvider"]
-                assert res_cpu.mode_used == "Local (Parakeet v3/CPU)"
-        finally:
-            eng_cpu.close()
-
-
 if __name__ == "__main__":
     test_win32_struct_sizes()
     test_minimal_ui_has_no_overexplanation_or_examples()
@@ -976,12 +874,11 @@ if __name__ == "__main__":
     test_config_and_settings_ipc()
     test_alt_x_hook_and_win_h_passthrough()
     test_overlay_topmost_z_order_and_self_healing()
-    test_overlay_pill_alpha_and_border_integrity()
+    test_overlay_glass_orb_transparency_reactivity_and_speed()
     test_gemini_live_agreement_and_hinglish()
     test_unicode_sendinput_builder_and_audio_pcm_callback()
     test_auto_updater_github_check_and_download()
     test_bluetooth_hotplug_and_mic_resampling()
     test_offline_model_manager_download_and_delete()
     test_parakeet_tdt_v3_offline_manager_and_engine()
-    test_gpu_priority_selection_and_directml_routing()
     print("All CI unit tests passed!")

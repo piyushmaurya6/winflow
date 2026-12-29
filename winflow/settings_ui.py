@@ -34,7 +34,6 @@ from .config import (
     is_startup_enabled,
     set_startup_enabled,
 )
-from .gpu import get_accelerator_summary
 from .injector import get_clipboard_text, set_clipboard_text
 from .models import OFFLINE_MODEL_ORDER, OfflineModelManager, is_model_downloaded
 from .updater import UpdateInfo, UpdateManager, launch_update_installer, prompt_user_to_install
@@ -1205,10 +1204,9 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     <section class="pane" id="pane-1">
       <div class="card">
         <div class="row" style="padding:0">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:9px">
             <span class="row-title">Storage</span>
             <span class="storage-pill" id="modelsTotalBadge">0 MB used</span>
-            <span class="storage-pill" id="gpuAccelBadge" style="color:#7dd3fc;border-color:rgba(56,189,248,0.28)">GPU</span>
           </div>
           <button class="icon-btn btn-danger-3d" id="btnDeleteAllModels" style="display:none" onclick="deleteAllModels()">Delete All</button>
         </div>
@@ -1265,14 +1263,6 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
         </div>
 
         <div class="row">
-          <span class="row-title">Compute</span>
-          <div class="pill-group">
-            <button class="pill-opt" data-dev="auto" onclick="setLocalDevice('auto')">GPU</button>
-            <button class="pill-opt" data-dev="cpu" onclick="setLocalDevice('cpu')">CPU</button>
-          </div>
-        </div>
-
-        <div class="row">
           <span class="row-title">Microphone</span>
           <select class="clean-select" id="micSelect" onfocus="refreshMicrophones()" onchange="onMicChanged()"></select>
         </div>
@@ -1309,7 +1299,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     <div class="kbd-hint">
       <kbd>Alt</kbd> + <kbd>X</kbd>
       <span style="opacity:0.35;margin:0 2px">•</span>
-      <span id="appVerLabel">v1.8.0</span>
+      <span id="appVerLabel">v1.9.0</span>
       <button class="text-link" id="btnCheckUpdate" style="margin-left:3px" onclick="handleUpdateClick()">Check Update</button>
     </div>
     <button class="btn-primary" id="btnSaveAll" style="height:33px;padding:0 17px" onclick="saveAllSettings(true)">Save</button>
@@ -1340,8 +1330,6 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     custom_base_url: "https://openrouter.ai/api/v1",
     custom_model: "",
     local_model_size: "base",
-    local_device: "auto",
-    accelerator: null,
     language: "en",
     hotkey_mode: "hybrid",
     remove_fillers: true,
@@ -1355,7 +1343,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     input_device: null,
     input_device_name: "",
     startup: false,
-    version: "1.8.0",
+    version: "1.9.0",
     ready_update: null,
     models_info: null,
     history: []
@@ -1544,28 +1532,6 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     document.querySelectorAll("[data-hk]").forEach(el =>
       el.classList.toggle("active", el.dataset.hk === state.hotkey_mode)
     );
-    document.querySelectorAll("[data-dev]").forEach(el => {
-      const isCpu = state.local_device === "cpu";
-      el.classList.toggle("active", isCpu ? el.dataset.dev === "cpu" : el.dataset.dev === "auto");
-    });
-
-    const gpuBadge = document.getElementById("gpuAccelBadge");
-    if (gpuBadge) {
-      const acc = state.accelerator;
-      if (acc && acc.tier === "dedicated") {
-        gpuBadge.textContent = `dGPU • ${acc.short_name}`;
-        gpuBadge.style.color = "#6ee7b7";
-        gpuBadge.style.borderColor = "rgba(52, 211, 153, 0.34)";
-      } else if (acc && acc.tier === "integrated") {
-        gpuBadge.textContent = `iGPU • ${acc.short_name}`;
-        gpuBadge.style.color = "#7dd3fc";
-        gpuBadge.style.borderColor = "rgba(56, 189, 248, 0.32)";
-      } else {
-        gpuBadge.textContent = "CPU";
-        gpuBadge.style.color = "var(--text-secondary)";
-        gpuBadge.style.borderColor = "rgba(255, 255, 255, 0.10)";
-      }
-    }
 
     document.getElementById("swFillers").classList.toggle("on", !!state.remove_fillers);
     document.getElementById("swSmartFmt").classList.toggle("on", !!state.smart_formatting);
@@ -1574,7 +1540,7 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     document.getElementById("swStartup").classList.toggle("on", !!state.startup);
     document.getElementById("swAutoUpdate").classList.toggle("on", state.auto_check_updates !== false);
 
-    document.getElementById("appVerLabel").textContent = `v${state.version || "1.8.0"}`;
+    document.getElementById("appVerLabel").textContent = `v${state.version || "1.9.0"}`;
     const upBtn = document.getElementById("btnCheckUpdate");
     if (state.ready_update && state.ready_update.tag_name) {
       upBtn.textContent = `Update ${state.ready_update.tag_name}`;
@@ -1997,18 +1963,6 @@ MINIMALIST_HTML = r"""<!DOCTYPE html>
     saveAllSettings(false);
   }
 
-  async function setLocalDevice(dev) {
-    uiTone("tab");
-    state.local_device = dev;
-    renderUI();
-    await saveAllSettings(false);
-    if (window.pywebview && window.pywebview.api) {
-      const fresh = await window.pywebview.api.get_state();
-      state.accelerator = fresh.accelerator;
-      renderUI();
-    }
-  }
-
   async function refreshMicrophones() {
     if (!window.pywebview || !window.pywebview.api) return;
     try {
@@ -2180,8 +2134,6 @@ class _SettingsJsApi:
             "custom_base_url": cfg.custom_base_url,
             "custom_model": cfg.custom_model,
             "local_model_size": cfg.local_model_size,
-            "local_device": cfg.local_device,
-            "accelerator": get_accelerator_summary(cfg.local_device),
             "language": cfg.language,
             "hotkey_mode": cfg.hotkey_mode,
             "remove_fillers": cfg.remove_fillers,
@@ -2382,7 +2334,6 @@ class _SettingsJsApi:
             "custom_base_url",
             "custom_model",
             "local_model_size",
-            "local_device",
             "language",
             "hotkey_mode",
             "remove_fillers",
@@ -2455,8 +2406,8 @@ def run_standalone_settings_window(
         html=MINIMALIST_HTML,
         js_api=api,
         width=520,
-        height=728,
-        min_size=(470, 520),
+        height=684,
+        min_size=(470, 500),
         background_color="#0A0B0E",
     )
 

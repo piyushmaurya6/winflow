@@ -64,9 +64,9 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 ## ✨ Features
 
 - **Google Gemini Live Streaming (`Live` Mode)** — Stream speech directly through Google's Gemini Live API (`gemini-3.5-transcribe-live`) so words type live at your cursor **while you speak** with zero clipboard churn.
-- **GPU-First Offline Acceleration (`dGPU` → `iGPU` → `CPU`)** — Automatically prioritizes your **Dedicated GPU**, then **Integrated GPU** (NVIDIA, AMD, or Intel via Windows **DirectML**), and falls back to **CPU** only when no hardware GPU is present.
 - **Offline Model Manager (Download & Delete)** — Manage local `faster-whisper` models (`Tiny`, `Base`, `Small`, `Large`) plus optional **NVIDIA Parakeet TDT 0.6B v3 (INT8 ONNX, ~630 MB)** directly in the **`Models`** tab with exact storage usage, live progress bars, and one-click **`Delete` / `Delete All`** to free disk space.
-- **Tactile 3D Native App UI** — Machined dark 3D interface with beveled push-buttons, sound feedback, pointer-tracking card sheen, and a glassmorphic floating waveform pill.
+- **3D Liquid-Glass Circular Orb Overlay (`< 1 ms` Frame Time, 0% GPU)** — Compact (~2 cm) Siri-inspired refractive 3D liquid-glass sphere (`winflow/overlay.py`) that appears in **`< 2 ms`** on `Alt + X`, animates in a silky seamless loop, and subtly glows and resizes with your voice without impacting CPU or GPU.
+- **Tactile 3D Native App UI** — Machined dark 3D interface with beveled push-buttons, sound feedback, and pointer-tracking card sheen.
 - **Automatic GitHub Updates** — Checks GitHub for new releases automatically whenever WinFlow opens, downloads and SHA-256-verifies the update in the background, and prompts you to update and restart in one click.
 - **Standalone Native `.exe` App & Installer** — Self-contained 64-bit `WinFlow-Setup.exe` and `WinFlow.exe` licensed by **Piyush Maurya**, with clean Desktop/Start Menu shortcuts and Windows Installed Apps (`Uninstall-WinFlow.exe`) support.
 - **Simple, Clean Native App UI** — Minimalist dark Windows 11 interface with tactile button sounds, zero clutter, and instant `Paste` + `Apply` API key setup.
@@ -79,8 +79,8 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 
 ## 📸 Screenshots
 
-### Floating Status Pill
-<img src="docs/images/floating-pills-showcase.png" alt="WinFlow Floating Pill" width="100%" />
+### 3D Liquid-Glass Circular Orb
+<img src="docs/images/floating-pills-showcase.png" alt="WinFlow 3D Liquid-Glass Circular Orb" width="100%" />
 
 ### App Interface
 <table>

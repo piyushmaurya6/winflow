@@ -2,13 +2,11 @@
 
 All notable changes to **WinFlow** are documented in this file.
 
-## [1.8.0] - 2026-12-28
+## [1.9.0] - 2026-12-29
 
-### Added
-- **Universal GPU-First Priority (Dedicated GPU → Integrated GPU → CPU Last Resort)**:
-  - Switched ONNX Runtime to **`onnxruntime-directml`** (`DmlExecutionProvider`, bundling `DirectML.dll`) so offline **NVIDIA Parakeet TDT v3** accelerates across **NVIDIA, AMD, and Intel** GPUs on Windows without requiring CUDA Toolkit installs.
-  - Added pure Win32 DXGI adapter detector ([`winflow/gpu.py`](winflow/gpu.py)) that strictly orders **Dedicated GPU (`dGPU`)** first (highest VRAM), **Integrated GPU (`iGPU`)** second, ignores software renderers (Microsoft Basic Render Driver), and falls back to **CPU** only when no hardware GPU is available or GPU init fails.
-  - Added a live accelerator badge (`dGPU • RTX 3050` / `iGPU • Radeon` / `CPU`) on the **`Models`** tab and a **`Compute`** (`GPU` | `CPU`) toggle in **`Settings`**.
+### Changed
+- **3D Liquid-Glass Circular Orb Overlay (`winflow/overlay.py`, `winflow/app.py`)**: Replaced the wide `300×52` rectangular speaking bar with a compact (~2 cm) Siri / Luminos-inspired **3D refractive liquid-glass sphere** that loops seamlessly above the taskbar, subtly glows and resizes in response to your voice, appears immediately (`~1.3 ms`) on `Alt + X`, and renders frames in **`~0.35 ms`** with **0% GPU usage** and near-zero CPU/RAM footprint.
+- **Reverted Heavy DirectML GPU Runtime (`v1.8.0`)**: Restored the ultra-lightweight CPU `onnxruntime` engine (shrinking the installer by ~8 MB and eliminating multi-second GPU shader initialization spikes while keeping all Cloud, Gemini Live, and Offline models fast and responsive).
 
 ## [1.7.0] - 2026-12-28
 

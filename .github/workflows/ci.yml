@@ -21,8 +21,6 @@ jobs:
         run: |
           uv venv --python 3.12 .venv
           uv pip install --python .venv\Scripts\python.exe -r pyproject.toml
-          uv pip uninstall --python .venv\Scripts\python.exe onnxruntime
-          uv pip install --python .venv\Scripts\python.exe onnxruntime-directml
 
       - name: Syntax & bytecode check
         run: .\.venv\Scripts\python.exe -m compileall winflow run_winflow.py tests
