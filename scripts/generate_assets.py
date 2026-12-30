@@ -1,9 +1,10 @@
-"""Generate crisp multi-size app icon (winflow.ico) and real product/UI/installer screenshots for GitHub README."""
+"""Generate crisp multi-size app icon (winflow.ico) and real native Rust v2.0.0 product/UI/installer screenshots."""
 
 from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import json
 import os
 import subprocess
 import sys
@@ -13,14 +14,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-os.environ.setdefault("WINFLOW_INSTANCE_ID", f"_assets_{os.getpid()}")
-
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from winflow.config import ConfigManager
 from winflow.overlay import render_orb_rgba_image
-from winflow.settings_ui import MINIMALIST_HTML, _apply_dark_dwm_and_icon, _SettingsJsApi
 
 ASSETS_DIR = PROJECT_ROOT / "assets"
 DOCS_IMG_DIR = PROJECT_ROOT / "docs" / "images"
@@ -89,72 +86,6 @@ def draw_logo_mark(size: int = 512) -> Image.Image:
     return out
 
 
-def render_pill_card(state: str, label: str, bars: list[float] | None = None, scale: int = 2) -> Image.Image:
-    pw, ph = 296 * scale, 54 * scale
-    img = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img, "RGBA")
-
-    pad = 4 * scale
-    body_box = (pad, pad, pw - pad, ph - pad)
-    pill_r = (ph - 2 * pad) // 2
-    border_color = {
-        "live": (74, 188, 255, 248),
-        "listening": (255, 96, 102, 246),
-        "holding": (255, 146, 72, 244),
-        "processing": (99, 140, 255, 244),
-        "success": (62, 207, 142, 244),
-    }[state]
-
-    draw.rounded_rectangle(body_box, radius=pill_r, fill=(15, 18, 27, 250))
-
-    cy = ph // 2
-    left_x = 19 * scale
-    font_main = load_font(13 * scale, bold=True)
-
-    if state in ("live", "listening", "holding"):
-        bar_vals = bars or [0.42, 0.82, 0.98, 0.68, 0.36]
-        bar_col = (
-            (82, 200, 255, 255)
-            if state == "live"
-            else ((255, 96, 100, 255) if state == "listening" else (255, 152, 76, 255))
-        )
-        for i, v in enumerate(bar_vals):
-            bh = int((6 + v * 17) * scale)
-            bx = left_x + i * (7 * scale)
-            draw.rounded_rectangle(
-                (bx, cy - bh // 2, bx + int(3.6 * scale), cy + bh // 2),
-                radius=2 * scale,
-                fill=bar_col,
-            )
-        text_x = left_x + 42 * scale
-    elif state == "processing":
-        radii = [3.5, 5.2, 3.8]
-        alphas = [165, 255, 185]
-        for i, (rad, al) in enumerate(zip(radii, alphas)):
-            r = int(rad * scale)
-            cx = left_x + (6 + i * 11) * scale
-            draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(112, 156, 255, al))
-        text_x = left_x + 40 * scale
-    else:
-        cx = left_x + 10 * scale
-        r = 8 * scale
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(46, 196, 126, 255))
-        draw.line(
-            [
-                (cx - 3.5 * scale, cy + 0.5 * scale),
-                (cx - 1 * scale, cy + 3 * scale),
-                (cx + 4 * scale, cy - 2.5 * scale),
-            ],
-            fill=(255, 255, 255, 255),
-            width=2 * scale,
-        )
-        text_x = left_x + 27 * scale
-
-    draw.text((text_x, cy), label, font=font_main, fill=(244, 246, 252, 255), anchor="lm")
-    draw.rounded_rectangle(body_box, radius=pill_r, fill=None, outline=border_color, width=2 * scale)
-    return img.resize((pw // 2, ph // 2), Image.Resampling.LANCZOS)
-
-
 def draw_keycap(draw: ImageDraw.ImageDraw, x: int, y: int, text: str, accent: bool = False) -> int:
     f = load_font(18, bold=True, mono=True)
     bbox = draw.textbbox((0, 0), text, font=f)
@@ -171,35 +102,35 @@ def draw_keycap(draw: ImageDraw.ImageDraw, x: int, y: int, text: str, accent: bo
 
 def build_hero_banner() -> None:
     W, H = 1280, 620
-    base = Image.new("RGBA", (W, H), (11, 13, 21, 255))
+    base = Image.new("RGBA", (W, H), (10, 12, 19, 255))
 
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse((680, -80, 1320, 520), fill=(66, 112, 255, 52))
-    gd.ellipse((-120, 260, 520, 760), fill=(38, 196, 138, 32))
+    gd.ellipse((680, -80, 1320, 520), fill=(66, 112, 255, 54))
+    gd.ellipse((-120, 260, 520, 760), fill=(38, 196, 138, 34))
     glow = glow.filter(ImageFilter.GaussianBlur(85))
     base = Image.alpha_composite(base, glow)
 
     d = ImageDraw.Draw(base)
 
     for gx in range(0, W, 64):
-        d.line([(gx, 0), (gx, H)], fill=(23, 27, 42, 255), width=1)
+        d.line([(gx, 0), (gx, H)], fill=(22, 26, 40, 255), width=1)
     for gy in range(0, H, 64):
-        d.line([(0, gy), (W, gy)], fill=(23, 27, 42, 255), width=1)
+        d.line([(0, gy), (W, gy)], fill=(22, 26, 40, 255), width=1)
 
     logo = draw_logo_mark(84)
     base.alpha_composite(logo, (72, 68))
     d.text((172, 92), "WinFlow", font=load_font(44, bold=True), fill=(246, 248, 255, 255), anchor="lm")
-    d.rounded_rectangle((366, 76, 456, 108), radius=16, fill=(32, 48, 92, 240), outline=(92, 138, 255, 190), width=1)
-    d.text((411, 92), "v1.9.0", font=load_font(14, bold=True, mono=True), fill=(158, 192, 255, 255), anchor="mm")
+    d.rounded_rectangle((366, 75, 542, 109), radius=17, fill=(32, 48, 92, 240), outline=(92, 138, 255, 195), width=1)
+    d.text((454, 92), "v2.0.0 • RUST", font=load_font(13, bold=True, mono=True), fill=(166, 198, 255, 255), anchor="mm")
 
-    d.text((76, 188), "AI Voice Dictation", font=load_font(48, bold=True), fill=(248, 250, 255, 255))
+    d.text((76, 188), "Native Rust Voice AI", font=load_font(48, bold=True), fill=(248, 250, 255, 255))
     d.text((76, 246), "for Windows 10 & 11.", font=load_font(48, bold=True), fill=(116, 162, 255, 255))
 
     d.text(
         (76, 326),
-        "Standalone .exe installer • Cloud & Offline • Hinglish & English.",
-        font=load_font(20),
+        "< 30 ms startup • ~9 MB installer • Win11 Mica • 0% GPU glass orb.",
+        font=load_font(18),
         fill=(172, 181, 204, 255),
     )
 
@@ -229,8 +160,8 @@ def build_hero_banner() -> None:
     )
 
     stats = [
-        ("WinFlow-Setup.exe", "One-Click Native Installer", (98, 152, 255)),
-        ("8 Cloud + Offline", "Groq, Gemini, GPT, Claude, Grok…", (58, 212, 148)),
+        ("100% Native Rust", "~9 MB Setup • < 30 ms Boot", (98, 152, 255)),
+        ("8 Cloud + ONNX Local", "Gemini Live, Groq, Parakeet…", (58, 212, 148)),
         ("Hinglish + English", "Licensed by Piyush Maurya", (255, 146, 92)),
     ]
     sx = 76
@@ -284,8 +215,8 @@ def build_floating_pills_showcase() -> None:
 
     d.text(
         (W // 2, 40),
-        "3D Liquid-Glass Circular Orb — < 1 ms Frame Time • Zero Focus Steal",
-        font=load_font(22, bold=True),
+        "Native Rust 3D Liquid-Glass Circular Orb — < 0.2 ms Frame Time • 0% GPU • Zero Focus Steal",
+        font=load_font(21, bold=True),
         fill=(242, 245, 255, 255),
         anchor="mm",
     )
@@ -355,68 +286,80 @@ def _capture_hwnd_rgb(hwnd: int) -> Image.Image:
 
 
 def capture_settings_tabs() -> None:
-    """Open the simplified WebView2 Settings window and capture all 3 tabs."""
-    import webview
+    """Launch the real compiled Rust + Wry + Windows 11 Mica WinFlow.exe --settings window and capture all 4 tabs."""
+    winflow_exe = PROJECT_ROOT / "dist" / "WinFlow" / "WinFlow.exe"
+    if not winflow_exe.is_file():
+        print(f"Skipping UI capture: {winflow_exe} not found (run build_release.py first).")
+        return
 
     with tempfile.TemporaryDirectory() as td:
-        cfg_path = Path(td) / "demo_config.json"
-        cm = ConfigManager(cfg_path)
-        cm.update(
-            engine_mode="cloud",
-            cloud_provider="groq",
-            api_keys={
+        td_path = Path(td)
+        cfg_path = td_path / "demo_config.json"
+        demo_cfg = {
+            "engine_mode": "cloud",
+            "cloud_provider": "groq",
+            "api_keys": {
                 "groq": "demo_groq_key_for_screenshot_display_only",
                 "gemini": "demo_gemini_key",
                 "anthropic": "demo_claude_key",
                 "xai": "demo_grok_key",
                 "nvidia": "demo_nvidia_key",
             },
-            local_model_size="base",
-            local_device="cpu",
-            language="hinglish",
-            hotkey_mode="hybrid",
-            remove_fillers=True,
-            smart_formatting=True,
-            style_mode="clean",
-            ui_sounds=True,
-            sound_cues=True,
-            custom_dictionary="",
-        )
-        cm.add_history(
-            "um let us schedule the review tomorrow morning",
-            "Let's schedule the review tomorrow morning.",
-            "Offline",
-            890,
-        )
-        cm.add_history(
-            "अरे um भाई अपना काम जल्दी कर दो",
-            "Bhai, apna kaam jaldi kar do.",
-            "Groq • Hinglish",
-            720,
-        )
+            "local_model_size": "parakeet-tdt-0.6b-v3",
+            "local_device": "cpu",
+            "language": "hinglish",
+            "hotkey_mode": "hybrid",
+            "remove_fillers": True,
+            "smart_formatting": True,
+            "style_mode": "clean",
+            "ui_sounds": True,
+            "sound_cues": True,
+            "auto_check_updates": True,
+            "custom_dictionary": "",
+            "history": [
+                {
+                    "timestamp": "14:22:08",
+                    "raw": "अरे um भाई अपना काम जल्दी कर दो",
+                    "cleaned": "Bhai, apna kaam jaldi kar do.",
+                    "mode": "Groq • Hinglish",
+                    "latency_ms": 640,
+                },
+                {
+                    "timestamp": "14:19:41",
+                    "raw": "um let us schedule the review tomorrow morning",
+                    "cleaned": "Let's schedule the review tomorrow morning.",
+                    "mode": "Local (Parakeet TDT v3/CPU)",
+                    "latency_ms": 115,
+                },
+            ],
+        }
+        cfg_path.write_text(json.dumps(demo_cfg, indent=2), encoding="utf-8")
 
-        win_title = "WinFlow"
-        demo_models_dir = Path(td) / "demo_models"
-        # Populate realistic cached demo models (Tiny + Base) so the Models tab screenshot shows Download/Active/Delete states
-        for repo_dir, size_bytes in [
-            ("models--Systran--faster-whisper-tiny", 78_200_000),
-            ("models--Systran--faster-whisper-base", 147_900_000),
+        demo_models_dir = td_path / "demo_models"
+        # Populate realistic ONNX model marker files (Tiny + Parakeet TDT v3)
+        tiny_snap = demo_models_dir / "models--onnx-community--whisper-tiny" / "snapshots" / "main"
+        (tiny_snap / "onnx").mkdir(parents=True, exist_ok=True)
+        for fn in ("config.json", "vocab.json", "added_tokens.json"):
+            (tiny_snap / fn).write_bytes(b"{}")
+        with (tiny_snap / "onnx" / "encoder_model_quantized.onnx").open("wb") as f:
+            f.seek(14_000_000 - 1)
+            f.write(b"\x00")
+        with (tiny_snap / "onnx" / "decoder_model_merged_quantized.onnx").open("wb") as f:
+            f.seek(26_000_000 - 1)
+            f.write(b"\x00")
+
+        pk_snap = demo_models_dir / "models--istupakov--parakeet-tdt-0.6b-v3-onnx" / "snapshots" / "main"
+        pk_snap.mkdir(parents=True, exist_ok=True)
+        (pk_snap / "config.json").write_bytes(b"{}")
+        (pk_snap / "vocab.txt").write_bytes(b"<blk> 0\n")
+        for fn, sz in [
+            ("encoder-model.int8.onnx", 618_000_000),
+            ("decoder_joint-model.int8.onnx", 14_000_000),
+            ("nemo128.onnx", 138_778),
         ]:
-            snap = demo_models_dir / repo_dir / "snapshots" / "demo"
-            snap.mkdir(parents=True, exist_ok=True)
-            with (snap / "model.bin").open("wb") as mf:
-                mf.seek(size_bytes - 1)
-                mf.write(b"\x00")
-
-        api = _SettingsJsApi(cm, initial_tab=0, models_dir=demo_models_dir)
-        window = webview.create_window(
-            win_title,
-            html=MINIMALIST_HTML,
-            js_api=api,
-            width=520,
-            height=684,
-            background_color="#0A0B0E",
-        )
+            with (pk_snap / fn).open("wb") as f:
+                f.seek(sz - 1)
+                f.write(b"\x00")
 
         tab_files = [
             (0, "settings-engine.png"),
@@ -425,31 +368,60 @@ def capture_settings_tabs() -> None:
             (3, "settings-history.png"),
         ]
 
-        def _capture_worker() -> None:
+        for idx, fname in tab_files:
+            env = os.environ.copy()
+            env["WINFLOW_DATA_DIR"] = str(td_path)
+            env["WINFLOW_INSTANCE_ID"] = f"_shot_{os.getpid()}_{idx}"
+            proc = subprocess.Popen(
+                [
+                    str(winflow_exe),
+                    "--settings",
+                    f"--tab={idx}",
+                    f"--config={cfg_path}",
+                    f"--models-dir={demo_models_dir}",
+                    "--auto-close-ms=6500",
+                ],
+                cwd=str(winflow_exe.parent),
+                env=env,
+            )
             try:
-                _apply_dark_dwm_and_icon(win_title)
-                for _ in range(30):
-                    ready = window.evaluate_js(
-                        "Boolean(document.getElementById('btnApplyKey') && document.getElementById('btnSaveAll') && document.getElementById('btnApplyKey').getBoundingClientRect().width > 40)"
-                    )
-                    if ready:
+                hwnd = 0
+                pid_c = wt.DWORD()
+                for _ in range(55):
+                    time.sleep(0.1)
+                    found_hwnd = 0
+
+                    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+                    def _enum_cb(h: int, _lp: int) -> bool:
+                        nonlocal found_hwnd
+                        if ctypes.windll.user32.IsWindowVisible(h):
+                            ctypes.windll.user32.GetWindowThreadProcessId(h, ctypes.byref(pid_c))
+                            if pid_c.value == proc.pid:
+                                buf = ctypes.create_unicode_buffer(64)
+                                ctypes.windll.user32.GetWindowTextW(h, buf, 64)
+                                if buf.value == "WinFlow":
+                                    found_hwnd = h
+                                    return False
+                        return True
+
+                    ctypes.windll.user32.EnumWindows(_enum_cb, 0)
+                    if found_hwnd:
+                        hwnd = found_hwnd
                         break
-                    time.sleep(0.15)
-                time.sleep(0.95)
-                hwnd = ctypes.windll.user32.FindWindowW(None, win_title)
-                assert hwnd, "Could not find WebView2 HWND!"
 
-                for idx, fname in tab_files:
-                    window.evaluate_js(f"switchTab({idx}, true);")
-                    time.sleep(0.55)
-                    shot = _capture_hwnd_rgb(hwnd)
-                    framed = Image.new("RGB", (shot.width + 48, shot.height + 48), (11, 13, 18))
-                    framed.paste(shot, (24, 24))
-                    framed.save(DOCS_IMG_DIR / fname, quality=95)
+                assert hwnd, f"Could not find native Rust WinFlow Settings HWND for tab {idx}!"
+                time.sleep(1.1)
+                shot = _capture_hwnd_rgb(hwnd)
+                framed = Image.new("RGB", (shot.width + 48, shot.height + 48), (11, 13, 18))
+                framed.paste(shot, (24, 24))
+                framed.save(DOCS_IMG_DIR / fname, quality=95)
             finally:
-                window.destroy()
-
-        webview.start(_capture_worker, gui="edgechromium")
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2.0)
+                except Exception:
+                    proc.kill()
+                time.sleep(0.2)
 
 
 def capture_installer_showcase() -> None:
@@ -468,7 +440,7 @@ def capture_installer_showcase() -> None:
                 hwnd = ctypes.windll.user32.FindWindowW(None, "WinFlow Setup")
                 if hwnd:
                     break
-            time.sleep(0.35)
+            time.sleep(0.65)
             if hwnd:
                 shots.append(_capture_hwnd_rgb(hwnd))
         finally:

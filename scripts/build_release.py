@@ -1,87 +1,82 @@
 """
-Builds native standalone WinFlow.exe (PyInstaller x64, PerMonitorV2 DPI manifest, no UPX) and
-WinFlow-Setup.exe (native C# x64 installer licensed by Piyush Maurya).
+Builds 100% native standalone Rust WinFlow.exe (x64, PerMonitorV2 DPI manifest, Windows 11 Mica + Wry WebView2,
+lazy-loaded onnxruntime.dll) and WinFlow-Setup.exe (native C# x64 installer licensed by Piyush Maurya).
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
-import sys
+import urllib.request
 import zipfile
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+RUST_DIR = PROJECT_ROOT / "rust"
 BUILD_DIR = PROJECT_ROOT / "build"
 DIST_DIR = PROJECT_ROOT / "dist"
 RELEASE_DIR = PROJECT_ROOT / "release_artifacts"
 CSC_EXE = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
-
-APP_MANIFEST_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
-    <security>
-      <requestedPrivileges>
-        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
-      </requestedPrivileges>
-    </security>
-  </trustInfo>
-  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
-    <application>
-      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
-      <supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}"/>
-      <supportedOS Id="{4a2f28e3-53b9-4441-ba9c-d69d4a6e38}"/>
-    </application>
-  </compatibility>
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings>
-      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
-      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
-      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
-    </windowsSettings>
-  </application>
-  <dependency>
-    <dependentAssembly>
-      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
-    </dependentAssembly>
-  </dependency>
-</assembly>
-"""
-
-VERSION_INFO_TEXT = """# UTF-8
-VSVersionInfo(
-  ffi=FixedFileInfo(
-    filevers=(1, 9, 0, 0),
-    prodvers=(1, 9, 0, 0),
-    mask=0x3f,
-    flags=0x0,
-    OS=0x40004,
-    fileType=0x1,
-    subtype=0x0,
-    date=(0, 0)
-  ),
-  kids=[
-    StringFileInfo(
-      [
-        StringTable(
-          '040904B0',
-          [
-            StringStruct('CompanyName', 'Piyush Maurya'),
-            StringStruct('FileDescription', 'WinFlow'),
-            StringStruct('FileVersion', '1.9.0.0'),
-            StringStruct('InternalName', 'WinFlow'),
-            StringStruct('LegalCopyright', 'Copyright (c) 2026 Piyush Maurya'),
-            StringStruct('OriginalFilename', 'WinFlow.exe'),
-            StringStruct('ProductName', 'WinFlow'),
-            StringStruct('ProductVersion', '1.9.0')
-          ]
-        )
-      ]
-    ),
-    VarFileInfo([VarStruct('Translation', [1033, 1200])])
-  ]
+ORT_WIN_X64_ZIP_URL = (
+    "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-win-x64-1.22.0.zip"
 )
-"""
+
+
+def _augmented_env() -> dict[str, str]:
+    env = os.environ.copy()
+    home = Path.home()
+    extra_bins = [
+        home / ".cargo" / "bin",
+        home / ".w64devkit" / "w64devkit" / "bin",
+    ]
+    prepend = [str(p) for p in extra_bins if p.exists()]
+    if prepend:
+        env["PATH"] = os.pathsep.join(prepend + [env.get("PATH", "")])
+    return env
+
+
+def _find_webview2_loader_dll(release_target_dir: Path) -> Path:
+    candidates = sorted(
+        (release_target_dir / "build").rglob("x64/WebView2Loader.dll"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    if not candidates:
+        raise RuntimeError("WebView2Loader.dll (x64) not found under rust/target/release/build/**/x64/WebView2Loader.dll")
+    return candidates[0]
+
+
+def _resolve_onnxruntime_dll() -> Path:
+    env_override = os.environ.get("ORT_DYLIB_PATH")
+    if env_override and Path(env_override).is_file():
+        return Path(env_override)
+
+    venv_dll = PROJECT_ROOT / ".venv" / "Lib" / "site-packages" / "onnxruntime" / "capi" / "onnxruntime.dll"
+    if venv_dll.is_file():
+        return venv_dll
+
+    cached_dll = PROJECT_ROOT / "assets" / "onnxruntime" / "onnxruntime.dll"
+    if cached_dll.is_file():
+        return cached_dll
+
+    print("      Downloading official Microsoft onnxruntime-win-x64 DLL...")
+    cached_dll.parent.mkdir(parents=True, exist_ok=True)
+    zip_tmp = cached_dll.parent / "ort.zip"
+    urllib.request.urlretrieve(ORT_WIN_X64_ZIP_URL, zip_tmp)
+    try:
+        with zipfile.ZipFile(zip_tmp, "r") as zf:
+            for member in zf.namelist():
+                if member.endswith("/lib/onnxruntime.dll"):
+                    with zf.open(member) as src, cached_dll.open("wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    break
+    finally:
+        zip_tmp.unlink(missing_ok=True)
+
+    if not cached_dll.is_file():
+        raise RuntimeError("Failed to locate or download onnxruntime.dll")
+    return cached_dll
 
 
 def main() -> None:
@@ -93,66 +88,45 @@ def main() -> None:
             shutil.rmtree(d)
         d.mkdir(parents=True, exist_ok=True)
 
-    ver_file = BUILD_DIR / "version_info.txt"
-    ver_file.write_text(VERSION_INFO_TEXT, encoding="utf-8")
-
     ico_path = PROJECT_ROOT / "assets" / "winflow.ico"
+    env = _augmented_env()
 
-    print("[1/5] Building native WinFlow.exe via PyInstaller (--onedir --windowed --noupx)...")
-    pyinstaller_cmd = [
-        sys.executable,
-        "-m",
-        "PyInstaller",
-        "--noconfirm",
-        "--clean",
-        "--onedir",
-        "--windowed",
-        "--noupx",
-        "--name",
-        "WinFlow",
-        "--icon",
-        str(ico_path),
-        "--version-file",
-        str(ver_file),
-        "--distpath",
-        str(DIST_DIR),
-        "--workpath",
-        str(BUILD_DIR / "pyi_work"),
-        "--specpath",
-        str(BUILD_DIR),
-        "--add-data",
-        f"{PROJECT_ROOT / 'assets'};assets",
-        "--collect-data",
-        "faster_whisper",
-        "--collect-binaries",
-        "ctranslate2",
-        "--collect-binaries",
-        "onnxruntime",
-        "--collect-data",
-        "onnx_asr",
-        "--collect-data",
-        "sounddevice",
-        "--collect-all",
-        "webview",
-        "--exclude-module",
-        "tkinter",
-        "--exclude-module",
-        "unittest",
-        "--exclude-module",
-        "pip",
-        "--exclude-module",
-        "setuptools",
-        str(PROJECT_ROOT / "run_winflow.py"),
-    ]
-    subprocess.run(pyinstaller_cmd, cwd=str(PROJECT_ROOT), check=True)
+    print("[1/5] Building native Rust WinFlow.exe (cargo build --release)...")
+    subprocess.run(
+        ["cargo", "build", "--release", "--manifest-path", str(RUST_DIR / "Cargo.toml")],
+        cwd=str(PROJECT_ROOT),
+        env=env,
+        check=True,
+    )
+
+    rust_release_dir = RUST_DIR / "target" / "release"
+    built_exe = rust_release_dir / "WinFlow.exe"
+    assert built_exe.is_file(), f"Native Rust WinFlow.exe missing at {built_exe}!"
+
+    wv2_dll = _find_webview2_loader_dll(rust_release_dir)
+    ort_dll = _resolve_onnxruntime_dll()
 
     app_dist = DIST_DIR / "WinFlow"
-    assert (app_dist / "WinFlow.exe").exists(), "WinFlow.exe missing after PyInstaller build!"
+    app_dist.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(built_exe, app_dist / "WinFlow.exe")
+    shutil.copy2(wv2_dll, app_dist / "WebView2Loader.dll")
+    shutil.copy2(ort_dll, app_dist / "onnxruntime.dll")
 
     top_assets = app_dist / "assets"
     top_assets.mkdir(exist_ok=True)
     shutil.copy2(ico_path, top_assets / "winflow.ico")
     shutil.copy2(PROJECT_ROOT / "LICENSE", app_dist / "LICENSE.txt")
+
+    # Normalize timestamps (Cargo registry files like WebView2Loader.dll use epoch 1970 mtime)
+    for p in app_dist.rglob("*"):
+        if p.is_file():
+            os.utime(p, None)
+
+    print(
+        f"      WinFlow.exe: {(app_dist / 'WinFlow.exe').stat().st_size / (1024 * 1024):.2f} MB | "
+        f"WebView2Loader.dll: {(app_dist / 'WebView2Loader.dll').stat().st_size / 1024:.1f} KB | "
+        f"onnxruntime.dll: {(app_dist / 'onnxruntime.dll').stat().st_size / (1024 * 1024):.2f} MB"
+    )
 
     for forbidden in (
         list(app_dist.rglob("config.json"))
@@ -185,7 +159,7 @@ def main() -> None:
 
     print("[3/5] Compressing embedded installer payload...")
     payload_zip = BUILD_DIR / "payload.zip"
-    all_files = [p for p in app_dist.rglob("*") if p.is_file()]
+    all_files = sorted(p for p in app_dist.rglob("*") if p.is_file())
     with zipfile.ZipFile(payload_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for file_path in all_files:
             arcname = file_path.relative_to(app_dist).as_posix()

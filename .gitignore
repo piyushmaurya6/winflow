@@ -7,3 +7,5 @@ models/
 dist/
 build/
 release_artifacts/
+rust/target/
+assets/onnxruntime/

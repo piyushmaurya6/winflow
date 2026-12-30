@@ -6,24 +6,27 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   test:
-    name: Win32 Hook & Engine Tests (Windows x64)
+    name: Native Rust Win32 Hook, Orb & Engine Tests (Windows x64)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Set up Python 3.12 & dependencies
-        run: |
-          uv venv --python 3.12 .venv
-          uv pip install --python .venv\Scripts\python.exe -r pyproject.toml
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
 
-      - name: Syntax & bytecode check
-        run: .\.venv\Scripts\python.exe -m compileall winflow run_winflow.py tests
+      - name: Run native Rust unit & integration tests
+        run: cargo test --manifest-path rust/Cargo.toml -- --nocapture
 
-      - name: Run Windows CI unit tests
-        run: .\.venv\Scripts\python.exe tests\unit_test.py
+      - name: Build release WinFlow.exe (Windows x64)
+        run: cargo build --release --manifest-path rust/Cargo.toml

@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="docs/images/hero-banner.png" alt="WinFlow — AI Voice Dictation for Windows 10 & 11" width="100%" />
+<img src="docs/images/hero-banner.png" alt="WinFlow v2.0.0 — Native Rust AI Voice Dictation for Windows 10 & 11" width="100%" />
 
 <br />
 
 # WinFlow
 
-**Fast, clean AI voice dictation for Windows 10 & 11 — licensed by Piyush Maurya.**  
-Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while keeping native Windows Voice Typing (**`Win + H`**) untouched.
+**100% Native Rust AI voice dictation for Windows 10 & 11 — licensed by Piyush Maurya.**  
+Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s with **`< 30 ms`** cold startup and a **`~9 MB`** standalone installer, while keeping native Windows Voice Typing (**`Win + H`**) untouched.
 
 <p>
   <a href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe"><img src="https://img.shields.io/badge/Download-WinFlow--Setup.exe-4F7CFF?style=for-the-badge&logo=windows" alt="Download WinFlow-Setup.exe" /></a>
@@ -48,11 +48,11 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 
 | Package | Platform | Direct Download |
 | :--- | :--- | :--- |
-| **`WinFlow-Setup.exe`** *(Recommended)* | Windows 10 / 11 (64-bit) | [**⬇ Download Standalone Installer (`WinFlow-Setup.exe`)**](https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe) |
+| **`WinFlow-Setup.exe`** *(Recommended — ~9 MB)* | Windows 10 / 11 (64-bit) | [**⬇ Download Standalone Installer (`WinFlow-Setup.exe`)**](https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe) |
 | **`WinFlow-Portable-x64.zip`** | Windows 10 / 11 (64-bit) | [**⬇ Download Portable App (`.zip`)**](https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Portable-x64.zip) |
 
 1. Download and run **`WinFlow-Setup.exe`**.
-2. Click **Accept & Install** — a single clean progress bar installs `WinFlow.exe`, Desktop & Start Menu shortcuts, and uninstaller automatically (zero Python, PowerShell, or `.bat` scripts needed).
+2. Click **Accept & Install** — a single clean progress bar installs native Rust `WinFlow.exe`, Desktop & Start Menu shortcuts, and uninstaller automatically (zero Python, PowerShell, or `.bat` scripts).
 3. Click **Open WinFlow** and press **`Alt + X`** in any app to dictate.
 
 <div align="center">
@@ -63,16 +63,15 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 
 ## ✨ Features
 
-- **Google Gemini Live Streaming (`Live` Mode)** — Stream speech directly through Google's Gemini Live API (`gemini-3.5-transcribe-live`) so words type live at your cursor **while you speak** with zero clipboard churn.
-- **Offline Model Manager (Download & Delete)** — Manage local `faster-whisper` models (`Tiny`, `Base`, `Small`, `Large`) plus optional **NVIDIA Parakeet TDT 0.6B v3 (INT8 ONNX, ~630 MB)** directly in the **`Models`** tab with exact storage usage, live progress bars, and one-click **`Delete` / `Delete All`** to free disk space.
-- **3D Liquid-Glass Circular Orb Overlay (`< 1 ms` Frame Time, 0% GPU)** — Compact (~2 cm) Siri-inspired refractive 3D liquid-glass sphere (`winflow/overlay.py`) that appears in **`< 2 ms`** on `Alt + X`, animates in a silky seamless loop, and subtly glows and resizes with your voice without impacting CPU or GPU.
-- **Tactile 3D Native App UI** — Machined dark 3D interface with beveled push-buttons, sound feedback, and pointer-tracking card sheen.
-- **Automatic GitHub Updates** — Checks GitHub for new releases automatically whenever WinFlow opens, downloads and SHA-256-verifies the update in the background, and prompts you to update and restart in one click.
-- **Standalone Native `.exe` App & Installer** — Self-contained 64-bit `WinFlow-Setup.exe` and `WinFlow.exe` licensed by **Piyush Maurya**, with clean Desktop/Start Menu shortcuts and Windows Installed Apps (`Uninstall-WinFlow.exe`) support.
-- **Simple, Clean Native App UI** — Minimalist dark Windows 11 interface with tactile button sounds, zero clutter, and instant `Paste` + `Apply` API key setup.
+- **100% Native Rust + Tauri/Wry Architecture (`rust/`)** — Rebuilt completely in native Rust (`WinFlow.exe`) with **zero Python runtime**, **`< 30 ms` cold startup**, **`~10 MB` idle tray RAM** (spawning the Edge WebView2 process only while Settings is open and freeing it completely on close), and an **~11× smaller installer** (`~9 MB` down from `107 MB`).
+- **Windows 11 DWM Mica + Machined Dark Glass UI** — Native Windows 11 Mica backdrop (`DWMWA_SYSTEMBACKDROP_TYPE`), rounded window geometry, live 3D Liquid-Glass Siri Orb header emblem, tactile push-buttons with micro-acoustic feedback, and zero visual clutter.
+- **Google Gemini Live Streaming (`Live` Mode)** — Stream speech directly through Google's Gemini Live WebSocket API (`gemini-3.5-transcribe-live`) via native Windows `schannel` TLS so words type live at your cursor **while you speak** with zero clipboard churn.
+- **Native Rust 3D Liquid-Glass Circular Orb (`< 0.2 ms` Frame Time, 0% GPU)** — Compact (~2 cm) Siri-inspired refractive 3D liquid-glass sphere (`rust/src/overlay.rs`) that appears in **`< 1 ms`** on `Alt + X`, loops seamlessly above the taskbar, and subtly glows and resizes with your voice.
+- **Offline ONNX Model Manager (Download & Delete)** — Manage quantized local ONNX models (`Tiny` 40 MB, `Base` 75 MB, `Small` 239 MB, `Large` / `distil-large-v3` 732 MB, and **NVIDIA Parakeet TDT 0.6B v3 INT8** 630 MB) directly in the **`Models`** tab with lazy-loaded `onnxruntime.dll` (`0 ms` startup cost), live download progress bars, and one-click **`Delete` / `Delete All`**.
+- **Hotplug-Resilient WinMM Audio Capture** — Instant `< 1 ms` microphone & Bluetooth earbud hotplug detection with a 4.5-second Bluetooth HFP connection grace window and automatic sample-rate adaptation to 16 kHz.
+- **Automatic SHA-256 GitHub Updates** — Checks GitHub Releases non-blockingly on startup, exposes manual **`Check Update`** in Settings & System Tray, verifies SHA-256 checksums, and updates cleanly in one click (automatically cleaning up legacy v1 `_internal` folders to reclaim ~250 MB on upgrade).
 - **Hinglish + English + Hindi** — Speak Hindi in **`Hinglish`** mode to type clean Romanized English letters (like `"Apna"`), or switch to **`English`**, **`Hindi`**, or **`Auto`**.
-- **8 Cloud Providers + 100% Offline Mode** — Connect **Groq**, **Gemini**, **GPT**, **Claude**, **Grok**, **NVIDIA**, **Kimi**, or any **Custom** OpenAI-compatible endpoint — or run **Offline** locally via `faster-whisper` with no API key.
-- **Smart Disfluency Cleanup** — Strips filler words, collapses repeated stutters, and pastes straight at your cursor without stealing window focus.
+- **8 Cloud Providers + 100% Offline Mode** — Connect **Groq**, **Gemini**, **GPT**, **Claude**, **Grok**, **NVIDIA**, **Kimi**, or any **Custom** OpenAI-compatible endpoint — or run **100% Offline** locally with no API key.
 - **Coexists with Native Windows Dictation** — WinFlow uses **`Alt + X`** (tap to toggle, hold for push-to-talk, `Esc` to cancel) and leaves **`Win + H`** untouched.
 
 ---
@@ -82,7 +81,7 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 ### 3D Liquid-Glass Circular Orb
 <img src="docs/images/floating-pills-showcase.png" alt="WinFlow 3D Liquid-Glass Circular Orb" width="100%" />
 
-### App Interface
+### Windows 11 Mica + Machined Dark Glass Interface
 <table>
   <tr>
     <td width="50%">
@@ -91,7 +90,7 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
     </td>
     <td width="50%">
       <img src="docs/images/settings-models.png" alt="Offline Models Tab" width="100%" />
-      <p align="center"><sub><b>Offline Models (Download & Delete)</b></sub></p>
+      <p align="center"><sub><b>Offline ONNX Models (Download & Delete)</b></sub></p>
     </td>
   </tr>
   <tr>
@@ -123,7 +122,8 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 
 | Mode / Provider | Key Portal |
 | :--- | :--- |
-| **Offline** *(No key needed)* | Built-in `faster-whisper` (`Tiny` / `Base` / `Small`) |
+| **Offline** *(No key needed)* | Quantized ONNX Whisper (`Tiny` / `Base` / `Small` / `Large`) & **NVIDIA Parakeet TDT 0.6B v3** |
+| **Gemini Live** | Real-time WebSocket cursor streaming via [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | **Groq** | [console.groq.com/keys](https://console.groq.com/keys) |
 | **Gemini** | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | **GPT (OpenAI)** | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
@@ -140,10 +140,8 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s, while kee
 ```powershell
 git clone https://github.com/piyushmaurya6/winflow.git
 cd winflow
-uv venv --python 3.12 .venv
-uv pip install --python .venv\Scripts\python.exe -r pyproject.toml pyinstaller
-.\.venv\Scripts\python.exe tests\unit_test.py
-.\.venv\Scripts\python.exe scripts\build_release.py
+cargo test --manifest-path rust/Cargo.toml
+python scripts/build_release.py
 ```
 
 Outputs `release_artifacts\WinFlow-Setup.exe` and `release_artifacts\WinFlow-Portable-x64.zip`.

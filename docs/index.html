@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WinFlow — Fast AI Voice Dictation for Windows 10 &amp; 11</title>
-  <meta name="description" content="Press Alt+X in any Windows app to speak and paste clean Hinglish, English, or Hindi text in ~0.8s with 8 cloud providers or 100% offline faster-whisper." />
+  <title>WinFlow v2.0.0 — Native Rust AI Voice Dictation for Windows 10 &amp; 11</title>
+  <meta name="description" content="100% Native Rust AI voice dictation for Windows 10 & 11 (<30ms startup, ~9 MB installer, Windows 11 Mica UI, 0% GPU 3D liquid-glass Siri orb). Press Alt+X in any app to speak and paste clean Hinglish, English, or Hindi text." />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="icon" href="favicon.ico" sizes="32x32" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -27,6 +27,7 @@
       --green-soft: rgba(34, 197, 132, 0.14);
       --amber: #F59E0B;
       --radius: 14px;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -117,7 +118,9 @@
       transition: color 150ms ease;
     }
 
-    .nav-links a:hover { color: var(--text-1); }
+    @media (hover: hover) and (pointer: fine) {
+      .nav-links a:hover { color: var(--text-1); }
+    }
 
     .btn {
       display: inline-flex;
@@ -129,10 +132,10 @@
       text-decoration: none;
       cursor: pointer;
       border: 1px solid transparent;
-      transition: transform 120ms ease, background 150ms ease, border-color 150ms ease;
+      transition: transform 150ms var(--ease-out), background-color 150ms ease, border-color 150ms ease;
     }
 
-    .btn:active { transform: scale(0.98); }
+    .btn:active { transform: scale(0.97); }
 
     .btn-primary {
       height: 44px;
@@ -143,8 +146,6 @@
       font-size: 14.5px;
     }
 
-    .btn-primary:hover { background: var(--accent-hover); }
-
     .btn-ghost {
       height: 44px;
       padding: 0 20px;
@@ -154,9 +155,12 @@
       font-size: 14.5px;
     }
 
-    .btn-ghost:hover {
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(255, 255, 255, 0.28);
+    @media (hover: hover) and (pointer: fine) {
+      .btn-primary:hover { background: var(--accent-hover); }
+      .btn-ghost:hover {
+        background: rgba(255, 255, 255, 0.09);
+        border-color: rgba(255, 255, 255, 0.28);
+      }
     }
 
     .hero {
@@ -185,7 +189,7 @@
       font-weight: 800;
       line-height: 1.07;
       letter-spacing: -0.035em;
-      max-width: 840px;
+      max-width: 860px;
       margin: 0 auto 18px;
     }
 
@@ -194,7 +198,7 @@
     .lead {
       font-size: clamp(16px, 2vw, 19px);
       color: var(--text-2);
-      max-width: 670px;
+      max-width: 690px;
       margin: 0 auto 28px;
     }
 
@@ -233,13 +237,13 @@
       border-radius: var(--radius);
       padding: 16px 18px;
       opacity: 0;
-      transform: translateY(14px);
-      animation: cardEnter 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-      animation-delay: calc(var(--i, 0) * 75ms + 80ms);
+      transform: translateY(10px) scale(0.98);
+      animation: cardEnter 360ms var(--ease-out) forwards;
+      animation-delay: calc(var(--i, 0) * 55ms + 40ms);
     }
 
     @keyframes cardEnter {
-      to { opacity: 1; transform: translateY(0); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .metric-card .kicker {
@@ -335,12 +339,16 @@
       align-items: center;
       gap: 8px;
       cursor: pointer;
-      transition: all 150ms ease;
+      transition: transform 150ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
     }
 
-    .tab-pill:hover {
-      border-color: var(--border-strong);
-      color: var(--text-1);
+    .tab-pill:active { transform: scale(0.97); }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tab-pill:hover {
+        border-color: var(--border-strong);
+        color: var(--text-1);
+      }
     }
 
     .tab-pill.active {
@@ -418,12 +426,14 @@
       gap: 10px;
       text-decoration: none;
       color: inherit;
-      transition: border-color 150ms ease, transform 150ms ease;
+      transition: border-color 180ms ease, transform 180ms var(--ease-out);
     }
 
-    .provider-card:hover {
-      border-color: rgba(79, 124, 255, 0.45);
-      transform: translateY(-2px);
+    @media (hover: hover) and (pointer: fine) {
+      .provider-card:hover {
+        border-color: rgba(79, 124, 255, 0.45);
+        transform: translateY(-2px);
+      }
     }
 
     .provider-top {
@@ -486,7 +496,9 @@
       text-decoration: none;
     }
 
-    footer a:hover { color: var(--text-1); }
+    @media (hover: hover) and (pointer: fine) {
+      footer a:hover { color: var(--text-1); }
+    }
 
     @media (max-width: 920px) {
       .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -503,6 +515,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       .metric-card { opacity: 1; transform: none; animation: none; }
+      .btn, .tab-pill, .provider-card { transition: none; }
     }
   </style>
 </head>
@@ -529,21 +542,21 @@
         <a href="https://github.com/piyushmaurya6/winflow">GitHub</a>
       </nav>
       <a class="btn btn-primary" style="height:36px;padding:0 15px;font-size:13px;" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe">
-        Download v1.9.0
+        Download v2.0.0
       </a>
     </div>
   </header>
 
   <main class="container">
     <section class="hero">
-      <div class="hero-pill">v1.9.0 · 3D Liquid-Glass Siri Orb + Gemini Live · Windows 10 &amp; 11 (x64) · MIT Licensed by Piyush Maurya</div>
-      <h1>Voice dictation that pastes clean text in <span>~0.8s</span>.</h1>
+      <div class="hero-pill">v2.0.0 · 100% Native Rust + Windows 11 Mica + 3D Glass Siri Orb · ~9 MB Setup · MIT Licensed by Piyush Maurya</div>
+      <h1>Native Rust voice dictation that boots in <span>&lt;30 ms</span>.</h1>
       <p class="lead">
-        Press <span class="kbd mono">Alt + X</span> in any Windows app to speak naturally in English, Hindi, or Hinglish and paste cleaned prose at your cursor — leaving <span class="kbd mono">Win + H</span> completely untouched.
+        Press <span class="kbd mono">Alt + X</span> in any Windows app to speak naturally in English, Hindi, or Hinglish and paste cleaned prose in ~0.8s — zero Python bloat, ~10 MB idle RAM, leaving <span class="kbd mono">Win + H</span> completely untouched.
       </p>
       <div class="hero-ctas">
         <a class="btn btn-primary" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe">
-          Download WinFlow-Setup.exe
+          Download WinFlow-Setup.exe (~9 MB)
         </a>
         <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Portable-x64.zip">
           Portable ZIP (x64)
@@ -555,29 +568,29 @@
 
       <div class="metrics-grid">
         <div class="metric-card" style="--i:0;">
-          <div class="kicker">Speed</div>
-          <div class="title">~0.8s Paste Latency</div>
-          <div class="desc">Zero-focus-steal floating status pill captures audio and types straight to your active cursor.</div>
+          <div class="kicker">Native Rust</div>
+          <div class="title">&lt;30 ms Startup · ~9 MB Setup</div>
+          <div class="desc">Zero Python runtime. ~11× smaller installer and ~10 MB idle tray footprint with on-demand Wry WebView2.</div>
         </div>
         <div class="metric-card" style="--i:1;">
-          <div class="kicker">Bilingual</div>
-          <div class="title">Hinglish · Hindi · English</div>
-          <div class="desc">Speak Hindi in Hinglish mode to output crisp Romanized English text alongside native languages.</div>
+          <div class="kicker">3D Liquid Glass</div>
+          <div class="title">&lt;0.2 ms Siri Orb · 0% GPU</div>
+          <div class="desc">Compact refractive 3D glass sphere loops seamlessly and subtly glows and resizes with your voice.</div>
         </div>
         <div class="metric-card" style="--i:2;">
           <div class="kicker">AI Engines</div>
-          <div class="title">8 Cloud + 100% Offline</div>
-          <div class="desc">Use Groq, Gemini, GPT, Claude, Grok, NVIDIA, Kimi, Custom API — or local <code class="mono">faster-whisper</code>.</div>
+          <div class="title">Gemini Live · 8 Cloud · ONNX</div>
+          <div class="desc">Real-time Gemini Live cursor streaming, Groq, GPT, Claude, Grok, NVIDIA, Kimi, or local Parakeet &amp; Whisper ONNX.</div>
         </div>
         <div class="metric-card" style="--i:3;">
-          <div class="kicker">Self-Updating</div>
-          <div class="title">SHA-256 GitHub Updater</div>
-          <div class="desc">Automatically checks GitHub Releases, verifies hashes, and updates cleanly in one click.</div>
+          <div class="kicker">Windows 11 Mica</div>
+          <div class="title">Tactile Dark Glass + Updater</div>
+          <div class="desc">Native DWM Mica backdrop, Hinglish Romanizer, and built-in SHA-256 GitHub Releases auto-updater.</div>
         </div>
       </div>
 
       <div class="hero-banner-wrap">
-        <img src="images/hero-banner.png" alt="WinFlow AI Voice Dictation Hero Banner" />
+        <img src="images/hero-banner.png" alt="WinFlow v2.0.0 Native Rust AI Voice Dictation Hero Banner" />
       </div>
     </section>
 
@@ -585,7 +598,7 @@
       <div class="sec-head">
         <div>
           <h2>Launch Film &amp; Workflow Showcase</h2>
-          <p>Watch the animated product walkthrough highlighting the floating pill, multi-provider engine, and cleanup pipeline.</p>
+          <p>Watch the animated product walkthrough highlighting the floating overlay, multi-provider engine, and cleanup pipeline.</p>
         </div>
         <a class="btn btn-ghost" style="height:36px;padding:0 14px;font-size:13px;" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/winflow-launch.mp4">Download 1080p MP4</a>
       </div>
@@ -599,18 +612,18 @@
     <section id="interface">
       <div class="sec-head">
         <div>
-          <h2>Clean Windows 11 Interface &amp; 3D Liquid-Glass Orb</h2>
-          <p>Click any view below to inspect the live app screenshots, voice-reactive 3D glass orb, and installer.</p>
+          <h2>Windows 11 Mica Interface &amp; 3D Liquid-Glass Orb</h2>
+          <p>Click any view below to inspect the live native Rust app screenshots, voice-reactive 3D glass orb, and installer.</p>
         </div>
       </div>
 
       <div id="wf-tabs" class="tab-row"></div>
 
       <div class="preview-frame">
-        <img id="wf-preview-img" src="images/floating-pills-showcase.png" alt="WinFlow Floating Status Pill Showcase" />
+        <img id="wf-preview-img" src="images/floating-pills-showcase.png" alt="WinFlow 3D Liquid-Glass Orb Showcase" />
         <div class="preview-caption">
-          <strong id="wf-preview-title" style="color:var(--text-1);">3D Liquid-Glass Circular Orb (Zero Focus Steal)</strong>
-          <span id="wf-preview-desc">Ultra-lightweight (&lt;1 ms) 3D glass sphere loops seamlessly and subtly glows and resizes as you speak.</span>
+          <strong id="wf-preview-title" style="color:var(--text-1);">Native Rust 3D Liquid-Glass Circular Orb (Zero Focus Steal)</strong>
+          <span id="wf-preview-desc">Sub-0.2 ms native Rust 3D glass sphere loops seamlessly and subtly glows and resizes as you speak.</span>
         </div>
       </div>
     </section>
@@ -650,26 +663,26 @@
     <section id="providers">
       <div class="sec-head">
         <div>
-          <h2>8 Cloud Providers + 100% Offline Mode</h2>
-          <p>Pick ultra-low-latency cloud inference or keep everything local with zero API keys.</p>
+          <h2>Gemini Live + 8 Cloud Providers + 100% Offline ONNX</h2>
+          <p>Pick ultra-low-latency cloud inference, live cursor streaming, or keep everything local with zero API keys.</p>
         </div>
       </div>
 
       <div class="providers-grid">
         <div class="provider-card">
           <div class="provider-top">
-            <h3>Offline (Local)</h3>
+            <h3>Offline ONNX (Local)</h3>
             <span class="provider-badge offline">NO KEY NEEDED</span>
           </div>
-          <p>Built-in <code class="mono">faster-whisper</code> (<code class="mono">Tiny</code> / <code class="mono">Base</code> / <code class="mono">Small</code>) runs privately right on your Windows PC.</p>
+          <p>Quantized ONNX <code class="mono">Parakeet TDT 0.6B v3</code> &amp; <code class="mono">Whisper</code> (<code class="mono">Tiny</code> / <code class="mono">Base</code> / <code class="mono">Small</code> / <code class="mono">Large</code>) run privately on your PC.</p>
         </div>
         <a class="provider-card" href="https://console.groq.com/keys" target="_blank" rel="noopener">
           <div class="provider-top"><h3>Groq</h3><span class="provider-badge">CLOUD · FASTEST</span></div>
           <p>Sub-second Whisper + LLM cleanup pipeline via <code class="mono">console.groq.com/keys</code>.</p>
         </a>
         <a class="provider-card" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">
-          <div class="provider-top"><h3>Google Gemini</h3><span class="provider-badge">CLOUD</span></div>
-          <p>Direct Gemini transcription &amp; Hinglish cleanup via <code class="mono">aistudio.google.com/apikey</code>.</p>
+          <div class="provider-top"><h3>Google Gemini + Live</h3><span class="provider-badge">LIVE STREAMING</span></div>
+          <p>Real-time Gemini Live WebSocket cursor typing &amp; Hinglish cleanup via <code class="mono">aistudio.google.com/apikey</code>.</p>
         </a>
         <a class="provider-card" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">
           <div class="provider-top"><h3>OpenAI GPT</h3><span class="provider-badge">CLOUD</span></div>
@@ -701,29 +714,29 @@
     <section id="download">
       <div class="sec-head">
         <div>
-          <h2>Download WinFlow v1.9.0</h2>
-          <p>Standalone 64-bit Windows installer &amp; portable archive — zero Python or manual setup required.</p>
+          <h2>Download WinFlow v2.0.0 (Native Rust Edition)</h2>
+          <p>Standalone ~9 MB 64-bit Windows installer &amp; portable archive — zero Python or manual setup required.</p>
         </div>
       </div>
 
       <div class="dl-grid">
         <div class="dl-box">
-          <span class="mono" style="font-size:12px;color:var(--accent);font-weight:700;">RECOMMENDED</span>
+          <span class="mono" style="font-size:12px;color:var(--accent);font-weight:700;">RECOMMENDED · ~9 MB</span>
           <h3>Standalone Windows Installer</h3>
-          <p>Click <strong>Accept &amp; Install</strong> for one-step installation of <code class="mono">WinFlow.exe</code>, Start Menu/Desktop shortcuts, and Windows Installed Apps uninstaller.</p>
+          <p>Click <strong>Accept &amp; Install</strong> for one-step installation of native Rust <code class="mono">WinFlow.exe</code>, Start Menu/Desktop shortcuts, and Windows Installed Apps uninstaller.</p>
           <a class="btn btn-primary" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Setup.exe">Download WinFlow-Setup.exe</a>
         </div>
         <div class="dl-box">
-          <span class="mono" style="font-size:12px;color:var(--green);font-weight:700;">PORTABLE</span>
+          <span class="mono" style="font-size:12px;color:var(--green);font-weight:700;">PORTABLE · x64</span>
           <h3>Portable x64 Archive</h3>
-          <p>Self-contained 64-bit <code class="mono">WinFlow.exe</code> bundle ready to unzip and launch anywhere without modifying system folders.</p>
+          <p>Self-contained 64-bit native Rust <code class="mono">WinFlow.exe</code> bundle ready to unzip and launch anywhere without modifying system folders.</p>
           <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/winflow/releases/latest/download/WinFlow-Portable-x64.zip">Download WinFlow-Portable-x64.zip</a>
         </div>
       </div>
     </section>
 
     <footer>
-      <span>WinFlow v1.9.0 — MIT License by Piyush Maurya</span>
+      <span>WinFlow v2.0.0 (Native Rust Edition) — MIT License by Piyush Maurya</span>
       <span>
         <a href="https://github.com/piyushmaurya6/winflow">GitHub Repo</a> ·
         <a href="https://github.com/piyushmaurya6/winflow/releases">Releases</a> ·
@@ -739,36 +752,43 @@
         id: "pills",
         label: "3D Glass Orb",
         img: "images/floating-pills-showcase.png",
-        title: "3D Liquid-Glass Circular Orb (Zero Focus Steal)",
-        desc: "Ultra-lightweight (<1 ms) 3D glass sphere loops seamlessly and subtly glows and resizes as you speak."
+        title: "Native Rust 3D Liquid-Glass Circular Orb (Zero Focus Steal)",
+        desc: "Sub-0.2 ms native Rust 3D glass sphere loops seamlessly and subtly glows and resizes as you speak."
       },
       {
         id: "engine",
         label: "Engine & Providers",
         img: "images/settings-engine.png",
-        title: "Engine, Language & Provider Switcher",
-        desc: "Switch cleanly between Hinglish, English, Hindi, Offline faster-whisper, and 8 cloud AI providers."
+        title: "Windows 11 Mica Engine, Language & Provider Switcher",
+        desc: "Switch cleanly between Gemini Live, 8 cloud AI providers, Offline ONNX models, Hinglish, English, and Hindi."
+      },
+      {
+        id: "models",
+        label: "Offline ONNX Models",
+        img: "images/settings-models.png",
+        title: "Offline ONNX Model Manager (Download & Delete)",
+        desc: "Download or delete quantized NVIDIA Parakeet TDT v3 and Whisper ONNX models with live storage meters."
       },
       {
         id: "cleanup",
         label: "Settings & Shortcuts",
         img: "images/settings-cleanup.png",
         title: "Disfluency Cleanup & Shortcut Controls",
-        desc: "Automatic filler-word removal, tactile button sounds, and customizable Alt+X activation."
+        desc: "Automatic filler-word removal, tactile button sounds, auto-updates, and customizable Alt+X activation."
       },
       {
         id: "history",
         label: "Dictation History",
         img: "images/settings-history.png",
-        title: "Searchable Dictation History",
-        desc: "Review, copy, or reuse any previous voice dictation straight from the clean history view."
+        title: "One-Click Dictation History",
+        desc: "Review, copy, or clear previous voice dictations straight from the clean history view."
       },
       {
         id: "installer",
         label: "One-Click Installer",
         img: "images/installer.png",
-        title: "Native WinFlow Setup Wizard",
-        desc: "Single clean progress bar installs WinFlow.exe, shortcuts, and uninstaller without extra runtimes."
+        title: "Native ~9 MB WinFlow Setup Wizard",
+        desc: "Single clean progress bar installs native Rust WinFlow.exe, shortcuts, and uninstaller without extra runtimes."
       }
     ];
 

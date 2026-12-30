@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Piyush Maurya")]
 [assembly: AssemblyProduct("WinFlow")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Piyush Maurya")]
-[assembly: AssemblyVersion("1.9.0.0")]
-[assembly: AssemblyFileVersion("1.9.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace WinFlowSetup
 {
@@ -118,7 +118,7 @@ namespace WinFlowSetup
 
     internal static class InstallerEngine
     {
-        public const string AppVersion = "1.9.0";
+        public const string AppVersion = "2.0.0";
         public const string PublisherName = "Piyush Maurya";
         public const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WinFlow";
 
@@ -217,6 +217,26 @@ namespace WinFlowSetup
             if (!Directory.Exists(installDir))
             {
                 Directory.CreateDirectory(installDir);
+            }
+            else
+            {
+                // Reclaim ~250 MB when upgrading from legacy v1.x PyInstaller builds to native Rust v2.0+
+                string legacyInternal = Path.Combine(installDir, "_internal");
+                if (Directory.Exists(legacyInternal))
+                {
+                    for (int attempt = 0; attempt < 8; attempt++)
+                    {
+                        try
+                        {
+                            Directory.Delete(legacyInternal, true);
+                            break;
+                        }
+                        catch
+                        {
+                            Thread.Sleep(250);
+                        }
+                    }
+                }
             }
 
             Assembly asm = Assembly.GetExecutingAssembly();
