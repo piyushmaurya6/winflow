@@ -11,9 +11,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-static NEMO128_BYTES: &[u8] = include_bytes!("../../assets/onnx_preprocessors/nemo128.onnx");
-static WHISPER80_BYTES: &[u8] = include_bytes!("../../assets/onnx_preprocessors/whisper80.onnx");
-static WHISPER128_BYTES: &[u8] = include_bytes!("../../assets/onnx_preprocessors/whisper128.onnx");
+static NEMO128_BYTES: &[u8] = include_bytes!("../assets/onnx_preprocessors/nemo128.onnx");
+static WHISPER80_BYTES: &[u8] = include_bytes!("../assets/onnx_preprocessors/whisper80.onnx");
+static WHISPER128_BYTES: &[u8] = include_bytes!("../assets/onnx_preprocessors/whisper128.onnx");
 
 static ORT_ENV: OnceCell<Result<Environment, String>> = OnceCell::new();
 

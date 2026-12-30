@@ -63,10 +63,10 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s with **`< 
 
 ## ✨ Features
 
-- **100% Native Rust + Tauri/Wry Architecture (`rust/`)** — Rebuilt completely in native Rust (`WinFlow.exe`) with **zero Python runtime**, **`< 30 ms` cold startup**, **`~10 MB` idle tray RAM** (spawning the Edge WebView2 process only while Settings is open and freeing it completely on close), and an **~11× smaller installer** (`~9 MB` down from `107 MB`).
+- **100% Native Rust + Tauri/Wry Architecture (`src/`)** — Rebuilt completely in native Rust (`WinFlow.exe`) with **zero Python runtime**, **`< 30 ms` cold startup**, **`~7.3 MB` idle private RAM** (spawning the Edge WebView2 process only while Settings is open and freeing it completely on close), and an **~12× smaller installer** (`9.04 MB` down from `107 MB`).
 - **Windows 11 DWM Mica + Machined Dark Glass UI** — Native Windows 11 Mica backdrop (`DWMWA_SYSTEMBACKDROP_TYPE`), rounded window geometry, live 3D Liquid-Glass Siri Orb header emblem, tactile push-buttons with micro-acoustic feedback, and zero visual clutter.
 - **Google Gemini Live Streaming (`Live` Mode)** — Stream speech directly through Google's Gemini Live WebSocket API (`gemini-3.5-transcribe-live`) via native Windows `schannel` TLS so words type live at your cursor **while you speak** with zero clipboard churn.
-- **Native Rust 3D Liquid-Glass Circular Orb (`< 0.2 ms` Frame Time, 0% GPU)** — Compact (~2 cm) Siri-inspired refractive 3D liquid-glass sphere (`rust/src/overlay.rs`) that appears in **`< 1 ms`** on `Alt + X`, loops seamlessly above the taskbar, and subtly glows and resizes with your voice.
+- **Native Rust 3D Liquid-Glass Circular Orb (`< 0.35 ms` Frame Time, 0% GPU)** — Compact (~2 cm) Siri-inspired refractive 3D liquid-glass sphere (`src/overlay.rs`) that appears in **`0.05 ms`** on `Alt + X`, loops seamlessly above the taskbar, and subtly glows and resizes with your voice.
 - **Offline ONNX Model Manager (Download & Delete)** — Manage quantized local ONNX models (`Tiny` 40 MB, `Base` 75 MB, `Small` 239 MB, `Large` / `distil-large-v3` 732 MB, and **NVIDIA Parakeet TDT 0.6B v3 INT8** 630 MB) directly in the **`Models`** tab with lazy-loaded `onnxruntime.dll` (`0 ms` startup cost), live download progress bars, and one-click **`Delete` / `Delete All`**.
 - **Hotplug-Resilient WinMM Audio Capture** — Instant `< 1 ms` microphone & Bluetooth earbud hotplug detection with a 4.5-second Bluetooth HFP connection grace window and automatic sample-rate adaptation to 16 kHz.
 - **Automatic SHA-256 GitHub Updates** — Checks GitHub Releases non-blockingly on startup, exposes manual **`Check Update`** in Settings & System Tray, verifies SHA-256 checksums, and updates cleanly in one click (automatically cleaning up legacy v1 `_internal` folders to reclaim ~250 MB on upgrade).
@@ -140,8 +140,8 @@ Press **`Alt + X`** in any app to speak and paste clean text in ~0.8s with **`< 
 ```powershell
 git clone https://github.com/piyushmaurya6/winflow.git
 cd winflow
-cargo test --manifest-path rust/Cargo.toml
-python scripts/build_release.py
+cargo test
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1
 ```
 
 Outputs `release_artifacts\WinFlow-Setup.exe` and `release_artifacts\WinFlow-Portable-x64.zip`.

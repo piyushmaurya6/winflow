@@ -1168,7 +1168,7 @@ mod tests {
 
         // Point ORT_DYLIB_PATH to onnxruntime.dll if available in repo .venv
         let repo_ort = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../.venv/Lib/site-packages/onnxruntime/capi/onnxruntime.dll");
+            .join(".venv/Lib/site-packages/onnxruntime/capi/onnxruntime.dll");
         if repo_ort.is_file() && env::var("ORT_DYLIB_PATH").is_err() {
             env::set_var("ORT_DYLIB_PATH", &repo_ort);
         }

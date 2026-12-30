@@ -22,11 +22,9 @@ jobs:
 
       - name: Cache Cargo registry and build artifacts
         uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
 
       - name: Run native Rust unit & integration tests
-        run: cargo test --manifest-path rust/Cargo.toml -- --nocapture
+        run: cargo test -- --nocapture
 
       - name: Build release WinFlow.exe (Windows x64)
-        run: cargo build --release --manifest-path rust/Cargo.toml
+        run: cargo build --release

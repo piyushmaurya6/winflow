@@ -6,7 +6,7 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=winflow.rc");
     println!("cargo:rerun-if-changed=winflow.manifest");
-    println!("cargo:rerun-if-changed=../assets/winflow.ico");
+    println!("cargo:rerun-if-changed=assets/winflow.ico");
 
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
@@ -15,7 +15,7 @@ fn main() {
     // GNU windres pads RT_MANIFEST resources to 4-byte boundaries with NUL bytes,
     // which Windows SxS rejects (os error 14001) unless the XML itself is 4-byte aligned.
     let mut manifest_bytes = fs::read(manifest_dir.join("winflow.manifest"))
-        .expect("Failed to read rust/winflow.manifest");
+        .expect("Failed to read winflow.manifest");
     while manifest_bytes.len() % 4 != 0 {
         manifest_bytes.push(b' ');
     }
@@ -23,15 +23,15 @@ fn main() {
     fs::write(&aligned_manifest, &manifest_bytes).expect("Failed to write aligned manifest");
 
     let ico_path = manifest_dir
-        .join("../assets/winflow.ico")
+        .join("assets/winflow.ico")
         .to_string_lossy()
         .replace('\\', "/");
     let manifest_path = aligned_manifest.to_string_lossy().replace('\\', "/");
 
-    let rc_template = fs::read_to_string(manifest_dir.join("winflow.rc"))
-        .expect("Failed to read rust/winflow.rc");
+    let rc_template =
+        fs::read_to_string(manifest_dir.join("winflow.rc")).expect("Failed to read winflow.rc");
     let generated_rc_text = rc_template
-        .replace("../assets/winflow.ico", &ico_path)
+        .replace("assets/winflow.ico", &ico_path)
         .replace("winflow.manifest", &manifest_path);
     let generated_rc = out_dir.join("winflow_gen.rc");
     fs::write(&generated_rc, generated_rc_text).expect("Failed to write generated .rc");
