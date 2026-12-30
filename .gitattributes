@@ -1,3 +1,0 @@
-*.rs linguist-language=Rust -linguist-vendored -linguist-generated
-docs/** linguist-documentation=true
-scripts/** linguist-vendored=true
